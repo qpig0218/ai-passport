@@ -24,7 +24,7 @@ python $IDF_PATH/components/nvs_flash/nvs_partition_generator/nvs_partition_gen.
 esptool.py --chip esp32c3 -p PORT write_flash 0x9000 secrets.bin
 ```
 
-寫入 `0x9000` 會蓋掉整個 NVS，包含設定、Tesla 金鑰和識別證文字。
+寫入 `0x9000` 會蓋掉整個 NVS，包含設定和識別證文字。這版設定格式是 `PCF3`，舊的 `PCF2`（含 VIN）會被忽略，啟動器設定回到預設。開機會清掉舊的 `tesla` NVS。識別證底圖不受影響。
 
 用一張照片產生兩個槽並寫入（不要把私人照片放進版本庫）：
 
@@ -54,7 +54,6 @@ esptool.py --chip esp32c3 -p /dev/cu.usbmodemXXXX write_flash \
 | 行事曆 | 今日行程、月曆、農曆、節氣、干支、宜忌。Wi-Fi 對時（台北時區）。主選單的行事曆會用 NVS 裡的 Wi-Fi 和 ICS 網址拉取 HTTPS 日曆，並把 UTC 換成台北時間。 |
 | 小遊戲 | 三鍵可玩的蛇。上鍵左轉、下鍵右轉。 |
 | 待機 | 時鐘、農曆、下一件事、電量，逾時後深眠，按鍵喚醒。 |
-| Tesla 鑰匙 | 可以在 NVS 產生 P-256。走近開鎖、走遠上鎖、以及把 Tesla 鑰匙卡貼在徽章上註冊，都沒有做。指令畫面只說明原因，不會假裝已經送出。 |
 | NFC 名片 | 板載是被動 NTAG213，天線和絲印 `NFC` 就是這枚標籤，沒有接到 MCU。名片頁組好 NDEF，並用 QR 當備援。用手機寫入一次之後，別的手機貼上去就能存聯絡人。確定鍵切換 LINE 連結。 |
 | 通知 | 和 iPhone 配對後讀取 ANCS，列出 App 通知。Android 不支援。 |
 | 硬體測試 | 原本的螢幕、按鍵、音訊、電池、Wi-Fi、藍牙、低功耗測試頁。 |

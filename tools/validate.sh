@@ -99,13 +99,9 @@ run_static_checks() {
         -o "${test_dir}/test_settings_model"
     "${test_dir}/test_settings_model"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
-        tests/test_tesla_proto.c main/tesla_proto.c main/tesla_vin.c \
-        -o "${test_dir}/test_tesla_proto"
-    "${test_dir}/test_tesla_proto"
-    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
         tests/test_passport_suite.c main/menu_model.c main/passport_cfg.c \
         main/carrier.c main/lunar.c main/pitch.c main/pomo.c main/snake.c main/idle_gate.c \
-        main/ics_parse.c main/utf8_util.c main/tesla_vin.c main/namecard.c \
+        main/ics_parse.c main/utf8_util.c main/namecard.c \
         -o "${test_dir}/test_passport_suite"
     "${test_dir}/test_passport_suite"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \

@@ -1,7 +1,6 @@
 #include "passport_cfg.h"
 
 #include "carrier.h"
-#include "tesla_vin.h"
 #include "utf8_util.h"
 
 #include <string.h>
@@ -41,8 +40,6 @@ void cfg_defaults(passport_cfg_t *cfg)
     cfg->pomo_long = 15;
     cfg->pomo_cycles = 4;
     cfg->pomo_dim = 1;
-    cfg->tesla_role = 0;
-    cfg->tesla_auto = 0;
     cfg->idle_lunar = 1;
     cfg->idle_event = 1;
     cfg->cal_auto_sync = 0;
@@ -58,7 +55,6 @@ static int enable_index(int id)
     case SET_ENABLE_CAL: return APP_CAL;
     case SET_ENABLE_GAME: return APP_GAME;
     case SET_ENABLE_IDLE: return APP_IDLE;
-    case SET_ENABLE_TESLA: return APP_TESLA;
     case SET_ENABLE_NFC: return APP_NFC;
     case SET_ENABLE_HW: return APP_HW;
     default: return -1;
@@ -91,8 +87,6 @@ int cfg_get(const passport_cfg_t *cfg, int id)
     case SET_POMO_LONG: return cfg->pomo_long;
     case SET_POMO_CYCLES: return cfg->pomo_cycles;
     case SET_POMO_DIM: return cfg->pomo_dim;
-    case SET_TESLA_ROLE: return cfg->tesla_role;
-    case SET_TESLA_AUTO: return cfg->tesla_auto;
     case SET_IDLE_LUNAR: return cfg->idle_lunar;
     case SET_IDLE_EVENT: return cfg->idle_event;
     case SET_CAL_AUTO_SYNC: return cfg->cal_auto_sync;
@@ -159,12 +153,6 @@ bool cfg_set(passport_cfg_t *cfg, int id, int value)
     case SET_POMO_DIM:
         cfg->pomo_dim = value ? 1 : 0;
         return true;
-    case SET_TESLA_ROLE:
-        cfg->tesla_role = value ? 1 : 0;
-        return true;
-    case SET_TESLA_AUTO:
-        cfg->tesla_auto = value ? 1 : 0;
-        return true;
     case SET_IDLE_LUNAR:
         cfg->idle_lunar = value ? 1 : 0;
         return true;
@@ -205,17 +193,6 @@ bool cfg_set_text(passport_cfg_t *cfg, int which, const char *text, size_t len)
         memcpy(cfg->carrier, tmp, CFG_CARRIER_CAP);
         return true;
     }
-    if (which == CFG_TEXT_VIN) {
-        char tmp[18];
-        copy_ascii(tmp, sizeof(tmp), text, len, NULL);
-        if (tmp[0] == '\0') {
-            cfg->vin[0] = '\0';
-            return true;
-        }
-        if (strlen(tmp) != TESLA_VIN_LEN || !tesla_vin_ok(tmp)) return false;
-        memcpy(cfg->vin, tmp, sizeof(cfg->vin));
-        return true;
-    }
     return false;
 }
 
@@ -226,7 +203,7 @@ bool cfg_save(const passport_cfg_t *cfg, uint8_t *out, size_t cap, size_t *out_l
     out[0] = 'P';
     out[1] = 'C';
     out[2] = 'F';
-    out[3] = '2';
+    out[3] = '3';
     memcpy(out + 4, cfg, sizeof(*cfg));
     *out_len = sizeof(*cfg) + 4;
     return true;
@@ -235,13 +212,12 @@ bool cfg_save(const passport_cfg_t *cfg, uint8_t *out, size_t cap, size_t *out_l
 bool cfg_load(passport_cfg_t *cfg, const uint8_t *in, size_t len)
 {
     if (cfg == NULL || in == NULL || len != sizeof(*cfg) + 4) return false;
-    if (in[0] != 'P' || in[1] != 'C' || in[2] != 'F' || in[3] != '2') return false;
+    if (in[0] != 'P' || in[1] != 'C' || in[2] != 'F' || in[3] != '3') return false;
     memcpy(cfg, in + 4, sizeof(*cfg));
     cfg->sta_ssid[CFG_SSID_CAP - 1] = '\0';
     cfg->sta_pass[CFG_PASS_CAP - 1] = '\0';
     cfg->ics_url[CFG_URL_CAP - 1] = '\0';
     cfg->carrier[CFG_CARRIER_CAP - 1] = '\0';
-    cfg->vin[17] = '\0';
     if (!utf8_ok(cfg->sta_ssid, strlen(cfg->sta_ssid))) cfg->sta_ssid[0] = '\0';
     return true;
 }

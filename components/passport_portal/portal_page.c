@@ -20,7 +20,6 @@ const char portal_html[] =
     "<p>English org <input name=p2o value='The One AITech'></p>"
     "<p>English role <input name=p2r value='CTO // Co-founder'></p>"
     "<p>手機條碼 <input name=carrier placeholder=/XXXXXXX></p>"
-    "<p>VIN <input name=vin></p>"
     "<p>Wi-Fi SSID <input name=ssid></p>"
     "<p>Wi-Fi 密碼 <input name=pass type=password></p>"
     "<p>行事曆 ICS <input name=ics></p>"

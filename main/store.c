@@ -19,8 +19,14 @@ static bool s_mounted;
 esp_err_t store_mount(void)
 {
     if (s_mounted) return ESP_OK;
-    esp_err_t err = demo_radio_nvs_prepare();
+    esp_err_t     err = demo_radio_nvs_prepare();
     if (err != ESP_OK) return err;
+    nvs_handle_t tesla;
+    if (nvs_open("tesla", NVS_READWRITE, &tesla) == ESP_OK) {
+        nvs_erase_all(tesla);
+        nvs_commit(tesla);
+        nvs_close(tesla);
+    }
     const esp_vfs_fat_mount_config_t cfg = {
         .format_if_mount_failed = true,
         .max_files = 6,

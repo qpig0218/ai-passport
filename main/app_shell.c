@@ -26,7 +26,6 @@
 #include "shell_ids.h"
 #include "snake.h"
 #include "store.h"
-#include "tesla_device.h"
 #include "ui_kit.h"
 #include "voice_io.h"
 
@@ -55,7 +54,6 @@ enum {
     MODE_MONTH,
     MODE_GAME,
     MODE_IDLE,
-    MODE_TESLA,
     MODE_NFC,
     MODE_NOTE,
     MODE_HW,
@@ -108,7 +106,6 @@ static const menu_item_t k_home[] = {
     {APP_CAL, MENU_KIND_ACTION, 1, 0, 0, 1},
     {APP_GAME, MENU_KIND_ACTION, 1, 0, 0, 1},
     {APP_IDLE, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {APP_TESLA, MENU_KIND_ACTION, 1, 0, 0, 1},
     {APP_NFC, MENU_KIND_ACTION, 1, 0, 0, 1},
     {APP_HW, MENU_KIND_ACTION, 1, 0, 0, 1},
     {ACT_NOTIFY, MENU_KIND_ACTION, 1, 0, 0, 1},
@@ -191,26 +188,6 @@ static const menu_item_t k_idle_set[] = {
     {SET_IDLE_LUNAR, MENU_KIND_TOGGLE, 1, 0, 1, 1},
     {SET_IDLE_EVENT, MENU_KIND_TOGGLE, 1, 0, 1, 1},
 };
-static const menu_item_t k_tesla_fn[] = {
-    {ACT_TESLA_STATUS, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {ACT_TESLA_PAIR, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {ACT_TESLA_CMD, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {ACT_SET_TESLA, MENU_KIND_ACTION, 1, 0, 0, 1},
-};
-static const menu_item_t k_tesla_cmd[] = {
-    {ACT_CMD_UNLOCK, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {ACT_CMD_LOCK, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {ACT_CMD_WAKE, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {ACT_CMD_TRUNK, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {ACT_CMD_PORT, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {ACT_CMD_CHARGE, MENU_KIND_ACTION, 1, 0, 0, 1},
-};
-static const menu_item_t k_tesla_set[] = {
-    {SET_ENABLE_TESLA, MENU_KIND_TOGGLE, 1, 0, 1, 1},
-    {SET_TESLA_ROLE, MENU_KIND_ENUM, 1, 0, 1, 1},
-    {SET_TESLA_AUTO, MENU_KIND_TOGGLE, 1, 0, 1, 1},
-    {ACT_PORTAL, MENU_KIND_ACTION, 1, 0, 0, 1},
-};
 static const menu_item_t k_nfc_fn[] = {
     {ACT_NFC_INFO, MENU_KIND_ACTION, 1, 0, 0, 1},
     {ACT_NFC_QR, MENU_KIND_ACTION, 1, 0, 0, 1},
@@ -241,7 +218,6 @@ static const menu_item_t k_settings[] = {
     {ACT_SET_CAL, MENU_KIND_ACTION, 1, 0, 0, 1},
     {ACT_SET_GAME, MENU_KIND_ACTION, 1, 0, 0, 1},
     {ACT_SET_IDLE, MENU_KIND_ACTION, 1, 0, 0, 1},
-    {ACT_SET_TESLA, MENU_KIND_ACTION, 1, 0, 0, 1},
     {ACT_SET_NFC, MENU_KIND_ACTION, 1, 0, 0, 1},
     {ACT_SET_HW, MENU_KIND_ACTION, 1, 0, 0, 1},
 };
@@ -342,7 +318,6 @@ static const char *value_text(const menu_item_t *item, char *tmp, size_t cap)
     if (item->id == SET_MEMO_SHORTCUT) {
         return ui_tx(lang(), value == 1 ? TX_SHORT_UP : value == 2 ? TX_SHORT_DOWN : TX_SHORT_NONE);
     }
-    if (item->id == SET_TESLA_ROLE) return ui_tx(lang(), value ? TX_DRIVER : TX_OWNER);
     if (item->kind == MENU_KIND_ENUM) {
         snprintf(tmp, cap, "%d", value);
         return tmp;
@@ -976,20 +951,6 @@ static void show_mode(void)
         ensure_timer();
         return;
     }
-    if (s_mode == MODE_TESLA) {
-        uint8_t pub[65] = {0};
-        char hex[9] = "--------";
-        char name[19] = "";
-        if (tesla_ensure_key(pub) == ESP_OK) tesla_pubkey_hex(pub, hex);
-        if (s_cfg.vin[0]) tesla_local_name_vin(s_cfg.vin, name);
-        snprintf(s_note, sizeof(s_note), "%s\n%s\n%s",
-                 ui_tx(l, TX_TESLA_BLOCK), ui_tx(l, TX_READER_OFF), ui_tx(l, TX_NEED_CAR));
-        (void)hex;
-        (void)name;
-        (void)pub;
-        ui_note(ui_tx(l, TX_TESLA), s_note, ui_tx(l, TX_BACK_HINT));
-        return;
-    }
     if (s_mode == MODE_NFC) {
         char vcard[240];
         size_t vlen = 0;
@@ -1024,14 +985,6 @@ static void open_portal(void)
     }
     s_mode = MODE_NOTE;
     show_note_text(ui_tx(lang(), TX_WIFI));
-}
-
-static void run_command(int cmd)
-{
-    (void)cmd;
-    snprintf(s_note, sizeof(s_note), "%s\n%s", ui_tx(lang(), TX_TESLA_BLOCK), ui_tx(lang(), TX_NEED_CAR));
-    s_mode = MODE_NOTE;
-    show_note_text(ui_tx(lang(), TX_TESLA));
 }
 
 static void hw_scan_task(void *arg)
@@ -1155,7 +1108,6 @@ static void activate(int id)
     if (id == ACT_SET_CAL) { push_menu(k_cal_set, 3, false); return; }
     if (id == ACT_SET_GAME) { push_menu(k_game_set, 1, false); return; }
     if (id == ACT_SET_IDLE) { push_menu(k_idle_set, 5, false); return; }
-    if (id == ACT_SET_TESLA) { push_menu(k_tesla_set, 4, false); return; }
     if (id == ACT_SET_NFC) { push_menu(k_nfc_set, 1, false); return; }
     if (id == ACT_SET_HW) { push_menu(k_hw_set, 1, false); return; }
     if (id == APP_BADGE) { push_menu(k_badge_fn, 5, false); return; }
@@ -1165,7 +1117,6 @@ static void activate(int id)
     if (id == APP_CAL) { push_menu(k_cal_fn, 4, false); return; }
     if (id == APP_GAME) { push_menu(k_game_fn, 2, false); return; }
     if (id == APP_IDLE) { push_menu(k_idle_fn, 2, false); return; }
-    if (id == APP_TESLA) { push_menu(k_tesla_fn, 4, false); return; }
     if (id == APP_NFC) { push_menu(k_nfc_fn, 3, false); return; }
     if (id == APP_HW) { push_menu(k_hw_fn, 2, false); return; }
     if (id == APP_SETTINGS) { push_menu(k_settings, (int)(sizeof(k_settings) / sizeof(k_settings[0])), false); return; }
@@ -1232,16 +1183,6 @@ static void activate(int id)
         return;
     }
     if (id == ACT_IDLE_SHOW) { s_mode = MODE_IDLE; show_mode(); return; }
-    if (id == ACT_TESLA_STATUS || id == ACT_TESLA_PAIR) {
-        if (id == ACT_TESLA_PAIR) run_command(0);
-        else { s_mode = MODE_TESLA; show_mode(); }
-        return;
-    }
-    if (id == ACT_TESLA_CMD) { push_menu(k_tesla_cmd, 6, false); return; }
-    if (id >= ACT_CMD_UNLOCK && id <= ACT_CMD_CHARGE) {
-        run_command(id - ACT_CMD_UNLOCK + 1);
-        return;
-    }
     if (id == ACT_NFC_INFO || id == ACT_NFC_QR || id == ACT_NAMECARD) {
         s_card_line = 0;
         s_mode = id == ACT_NAMECARD ? MODE_CARD : MODE_NFC;

@@ -7,7 +7,7 @@
 
 static const char *const k_zh[TX_COUNT] = {
     "護照", "識別證", "語音便條", "番茄鐘", "相簿", "行事曆", "小遊戲", "待機",
-    "Tesla 鑰匙", "NFC", "硬體測試", "設定",
+    "NFC", "硬體測試", "設定",
     "長按返回", "上下選擇  確定進入", "上下翻頁",
     "開", "關", "顯示於主選單", "亮度", "休眠秒數", "待機秒數", "語言", "繁體中文",
     "電量", "關於", "Wi-Fi", "藍牙", "尚未設定", "已儲存", "失敗",
@@ -18,17 +18,15 @@ static const char *const k_zh[TX_COUNT] = {
     "尚無照片", "上傳照片",
     "今日", "月曆", "同步", "沒有行程", "尚未對時", "宜", "忌",
     "分數", "最高", "結束",
-    "配對", "指令", "狀態", "車身號碼", "角色", "車主", "駕駛", "自動連線",
-    "需實車測試", "解鎖", "上鎖", "喚醒", "後車廂", "充電口", "充電狀態", "尚未產生金鑰",
-    "被動標籤", "請用手機寫入", "不支援複製門禁或悠遊卡", "讀卡機未編譯",
+    "被動標籤", "請用手機寫入", "不支援複製門禁或悠遊卡",
     "螢幕", "按鍵", "音訊", "無線網路", "低功耗",
     "熱點已開", "即將休眠", "條碼格式錯誤",
-    "通知", "未與 iPhone 配對", "名片", "尚未寫入 NVS", "沒有讀卡器，加密會話未完成",
+    "通知", "未與 iPhone 配對", "名片", "尚未寫入 NVS",
 };
 
 static const char *const k_en[TX_COUNT] = {
     "Passport", "Badge", "Voice Memo", "Pomodoro", "Album", "Calendar", "Game", "Idle",
-    "Tesla Key", "NFC", "Hardware", "Settings",
+    "NFC", "Hardware", "Settings",
     "Hold OK to go back", "Up/Down select  OK enter", "Up/Down flip",
     "On", "Off", "Show on launcher", "Brightness", "Sleep seconds", "Idle seconds", "Language", "Traditional Chinese",
     "Battery", "About", "Wi-Fi", "Bluetooth", "Not set", "Saved", "Failed",
@@ -39,12 +37,10 @@ static const char *const k_en[TX_COUNT] = {
     "No photos", "Upload photos",
     "Today", "Month", "Sync", "No events", "Clock not set", "Suitable", "Avoid",
     "Score", "Best", "Over",
-    "Pair", "Commands", "Status", "VIN", "Role", "Owner", "Driver", "Auto connect",
-    "Needs a real car", "Unlock", "Lock", "Wake", "Trunk", "Charge port", "Charge state", "No key yet",
-    "Passive tag", "Write it from a phone", "No cloning of access or transit cards", "Reader not built",
+    "Passive tag", "Write it from a phone", "No cloning of access or transit cards",
     "Display", "Buttons", "Audio", "Wi-Fi demo", "Low power",
     "Hotspot is on", "Sleeping soon", "Bad carrier code",
-    "Notifications", "Not paired to iPhone", "Name card", "NVS secret missing", "No NFC reader; encrypted session not done",
+    "Notifications", "Not paired to iPhone", "Name card", "NVS secret missing",
 };
 
 _Static_assert(sizeof(k_zh) / sizeof(k_zh[0]) == TX_COUNT, "zh table");
@@ -146,7 +142,6 @@ const char *ui_menu_label(int lang, int id)
     case APP_CAL: return ui_tx(lang, TX_CAL);
     case APP_GAME: return ui_tx(lang, TX_GAME);
     case APP_IDLE: return ui_tx(lang, TX_IDLE);
-    case APP_TESLA: return ui_tx(lang, TX_TESLA);
     case APP_NFC: return ui_tx(lang, TX_NFC);
     case APP_HW: return ui_tx(lang, TX_HW);
     case APP_SETTINGS: return ui_tx(lang, TX_SETTINGS);
@@ -161,7 +156,6 @@ const char *ui_menu_label(int lang, int id)
     case SET_ENABLE_CAL:
     case SET_ENABLE_GAME:
     case SET_ENABLE_IDLE:
-    case SET_ENABLE_TESLA:
     case SET_ENABLE_NFC:
     case SET_ENABLE_HW: return ui_tx(lang, TX_ENABLE);
     case SET_MEMO_SECONDS: return ui_tx(lang, TX_SECONDS);
@@ -174,8 +168,6 @@ const char *ui_menu_label(int lang, int id)
     case SET_POMO_LONG: return ui_tx(lang, TX_LONG_BREAK);
     case SET_POMO_CYCLES: return ui_tx(lang, TX_CYCLES);
     case SET_POMO_DIM: return ui_tx(lang, TX_DIM);
-    case SET_TESLA_ROLE: return ui_tx(lang, TX_ROLE);
-    case SET_TESLA_AUTO: return ui_tx(lang, TX_AUTO);
     case SET_IDLE_LUNAR: return ui_tx(lang, TX_CAL);
     case SET_IDLE_EVENT: return ui_tx(lang, TX_TODAY);
     case SET_CAL_AUTO_SYNC: return ui_tx(lang, TX_SYNC);
@@ -193,9 +185,6 @@ const char *ui_menu_label(int lang, int id)
     case ACT_CAL_SYNC: return ui_tx(lang, TX_SYNC);
     case ACT_GAME_PLAY: return ui_tx(lang, TX_START);
     case ACT_IDLE_SHOW: return ui_tx(lang, TX_IDLE);
-    case ACT_TESLA_STATUS: return ui_tx(lang, TX_STATUS);
-    case ACT_TESLA_PAIR: return ui_tx(lang, TX_PAIR);
-    case ACT_TESLA_CMD: return ui_tx(lang, TX_COMMANDS);
     case ACT_NFC_INFO: return ui_tx(lang, TX_TAG);
     case ACT_NFC_QR: return ui_tx(lang, TX_CODE);
     case ACT_HW_SHOW: return ui_tx(lang, TX_HW);
@@ -212,17 +201,10 @@ const char *ui_menu_label(int lang, int id)
     case ACT_SET_CAL: return ui_tx(lang, TX_CAL);
     case ACT_SET_GAME: return ui_tx(lang, TX_GAME);
     case ACT_SET_IDLE: return ui_tx(lang, TX_IDLE);
-    case ACT_SET_TESLA: return ui_tx(lang, TX_TESLA);
     case ACT_SET_NFC: return ui_tx(lang, TX_NFC);
     case ACT_SET_HW: return ui_tx(lang, TX_HW);
     case ACT_MEMO_PLAY: return ui_tx(lang, TX_PLAY);
     case ACT_MEMO_DEL: return ui_tx(lang, TX_DELETE);
-    case ACT_CMD_UNLOCK: return ui_tx(lang, TX_UNLOCK);
-    case ACT_CMD_LOCK: return ui_tx(lang, TX_LOCK);
-    case ACT_CMD_WAKE: return ui_tx(lang, TX_WAKE);
-    case ACT_CMD_TRUNK: return ui_tx(lang, TX_TRUNK);
-    case ACT_CMD_PORT: return ui_tx(lang, TX_CHARGE_PORT);
-    case ACT_CMD_CHARGE: return ui_tx(lang, TX_CHARGE_STATE);
     default: return "?";
     }
 }

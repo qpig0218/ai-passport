@@ -11,7 +11,6 @@
 #define APP_CAL 5
 #define APP_GAME 6
 #define APP_IDLE 7
-#define APP_TESLA 8
 #define APP_NFC 9
 #define APP_HW 10
 #define APP_SETTINGS 11
@@ -28,7 +27,6 @@
 #define SET_ENABLE_CAL 324
 #define SET_ENABLE_GAME 325
 #define SET_ENABLE_IDLE 326
-#define SET_ENABLE_TESLA 327
 #define SET_ENABLE_NFC 328
 #define SET_ENABLE_HW 329
 #define SET_MEMO_SECONDS 340
@@ -41,8 +39,6 @@
 #define SET_POMO_LONG 352
 #define SET_POMO_CYCLES 353
 #define SET_POMO_DIM 354
-#define SET_TESLA_ROLE 360
-#define SET_TESLA_AUTO 361
 #define SET_IDLE_LUNAR 370
 #define SET_IDLE_EVENT 371
 #define SET_CAL_AUTO_SYNC 380
@@ -57,7 +53,7 @@ typedef struct {
     uint16_t sleep_sec;
     uint16_t idle_sec;
     uint8_t lang;
-    uint8_t enable[12];
+    uint8_t enable[12]; /* index 8 is unused; APP_NFC stays 9 */
     uint8_t memo_seconds;
     uint8_t memo_volume;
     uint8_t memo_pitch;
@@ -68,8 +64,6 @@ typedef struct {
     uint8_t pomo_long;
     uint8_t pomo_cycles;
     uint8_t pomo_dim;
-    uint8_t tesla_role;
-    uint8_t tesla_auto;
     uint8_t idle_lunar;
     uint8_t idle_event;
     uint8_t cal_auto_sync;
@@ -77,7 +71,6 @@ typedef struct {
     char sta_pass[CFG_PASS_CAP];
     char ics_url[CFG_URL_CAP];
     char carrier[CFG_CARRIER_CAP];
-    char vin[18];
     uint16_t game_best;
 } passport_cfg_t;
 
@@ -93,4 +86,3 @@ bool cfg_load(passport_cfg_t *cfg, const uint8_t *in, size_t len);
 #define CFG_TEXT_PASS 1
 #define CFG_TEXT_ICS 2
 #define CFG_TEXT_CARRIER 3
-#define CFG_TEXT_VIN 4

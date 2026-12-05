@@ -14,9 +14,6 @@
 #define ACT_CAL_SYNC 142
 #define ACT_GAME_PLAY 150
 #define ACT_IDLE_SHOW 160
-#define ACT_TESLA_STATUS 170
-#define ACT_TESLA_PAIR 171
-#define ACT_TESLA_CMD 172
 #define ACT_NFC_INFO 180
 #define ACT_NFC_QR 181
 #define ACT_HW_SHOW 190
@@ -30,7 +27,6 @@
 #define ACT_SET_CAL 214
 #define ACT_SET_GAME 215
 #define ACT_SET_IDLE 216
-#define ACT_SET_TESLA 217
 #define ACT_SET_NFC 218
 #define ACT_SET_HW 219
 #define ACT_MEMO_PLAY 230
@@ -38,9 +34,3 @@
 #define ACT_NOTIFY 250
 #define ACT_NAMECARD 251
 #define ACT_CAL_FEED 252
-#define ACT_CMD_UNLOCK 240
-#define ACT_CMD_LOCK 241
-#define ACT_CMD_WAKE 242
-#define ACT_CMD_TRUNK 243
-#define ACT_CMD_PORT 244
-#define ACT_CMD_CHARGE 245

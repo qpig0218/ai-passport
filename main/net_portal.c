@@ -142,8 +142,6 @@ static esp_err_t handle_root(httpd_req_t *req)
     if (tmp[0]) cfg_set_text(s_bind.cfg, CFG_TEXT_PASS, tmp, strlen(tmp));
     field_copy(body, "ics", tmp, sizeof(tmp));
     cfg_set_text(s_bind.cfg, CFG_TEXT_ICS, tmp, strlen(tmp));
-    field_copy(body, "vin", tmp, sizeof(tmp));
-    if (tmp[0]) cfg_set_text(s_bind.cfg, CFG_TEXT_VIN, tmp, strlen(tmp));
     field_copy(body, "event_title", tmp, sizeof(tmp));
     char date[16], clock[8];
     field_copy(body, "event_date", date, sizeof(date));

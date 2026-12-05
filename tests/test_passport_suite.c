@@ -83,8 +83,6 @@ static void test_cfg(void)
     assert(cfg_get(&cfg, SET_MEMO_SECONDS) == 4 || cfg_get(&cfg, SET_MEMO_SECONDS) == 6);
     assert(cfg_set_text(&cfg, CFG_TEXT_CARRIER, "/AB12+.-", 8));
     assert(!cfg_set_text(&cfg, CFG_TEXT_CARRIER, "/AB12+.*", 8));
-    assert(cfg_set_text(&cfg, CFG_TEXT_VIN, "5YJ3E1EA7KF000000", 17));
-    assert(!cfg_set_text(&cfg, CFG_TEXT_VIN, "5YJ3E1EA7KF00000I", 17));
     assert(cfg_save(&cfg, blob, sizeof(blob), &n));
     passport_cfg_t loaded;
     assert(cfg_load(&loaded, blob, n));
