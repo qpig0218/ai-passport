@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import shlex
 import struct
 import sys
@@ -197,7 +198,7 @@ def main() -> int:
 
     try:
         flash_args = flash_args_path.read_text(encoding="utf-8")
-        if "--flash_size 8MB" not in flash_args:
+        if not re.search(r"--flash[-_]size(?:=|\s+)8MB\b", flash_args):
             raise ValueError("flash_args does not select the required 8 MB flash size")
         image_offsets = parse_flash_args(flash_args)
         missing = [name for name in REQUIRED_IMAGES if name not in image_offsets]

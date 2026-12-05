@@ -1,0 +1,78 @@
+<p align="right">
+  <a href="passport-suite.zh_CN.md">简体中文</a> · <strong>English</strong>
+</p>
+
+# Passport launcher suite
+
+This branch is a single flashable firmware for the FoloToy AI Passport
+(ESP32-C3, 8 MB flash, no PSRAM). The home screen is a launcher. Every app
+has a function menu and a settings page. Global Settings lists the same
+per-app settings. An enable toggle hides an app from the launcher. Settings
+are stored in NVS. Wi-Fi, BLE, and audio start only while the screen that
+needs them is open.
+
+## Toolchain
+
+Build with ESP-IDF **6.1.1** (6.0.1 or newer). Upstream `main` documents
+5.5.3; this branch follows the IDF 6 board port used by
+[FoloToy/folo-ai-passport-xiaozhi](https://github.com/FoloToy/folo-ai-passport-xiaozhi)
+for the same ST7789, ES8311, CW2017, and ADC-button wiring. The BSP links
+the IDF 6 split driver components (`esp_driver_gpio`, `esp_driver_spi`,
+`esp_driver_ledc`, `esp_driver_i2c`, `esp_driver_i2s`).
+
+On a Mac with the SDK at `~/esp/esp-idf-v6.1.1`:
+
+```bash
+. ~/esp/esp-idf-v6.1.1/export.sh
+idf.py set-target esp32c3
+idf.py -p /dev/cu.usbmodemXXXX build flash monitor
+```
+
+`idf.py flash` writes the bootloader, partition table, and app without a
+full-chip erase. A merged image at `0x0` can reset NVS. The `storage` FAT
+partition is formatted on first boot when empty.
+
+## Partition map
+
+| Partition | Offset | Size | Role |
+| --- | ---: | ---: | --- |
+| nvs | `0x9000` | 24 KB | settings, badge text, Tesla private key |
+| phy_init | `0xF000` | 4 KB | PHY |
+| factory | `0x10000` | 3 MB | application |
+| storage | `0x310000` | about 5.0 MB | memos, photos, avatar, ICS cache |
+
+## Apps
+
+| App | What it does | Verified without hardware |
+| --- | --- | --- |
+| Launcher and Settings | Three-button menus: action, toggle, number, enum, text. Brightness, sleep, idle, language, Wi-Fi hotspot, battery, about, and every app's settings. | Menu and settings host tests |
+| Badge | Front card (avatar, organization, title, name) and back Taiwan e-invoice carrier barcode (`/` plus 7 characters from `0-9A-Z.+-`, Code 39). Edit over BLE GATT `0xFFF1`-`0xFFF6` or the open hotspot page at `192.168.4.1`. | Carrier and Code 39 tests. On-device scan and phone edit are unverified |
+| Voice memo | Record, list, play, delete. PCM files on FAT. Default length 4 s at 16 kHz so the chunk buffer stays small. Pitch presets change playback (and can be stored in the file header). Hold Up from most screens starts a memo when that shortcut is enabled. | Pitch-step host test. Audio continuity is unverified |
+| Pomodoro | Work/break timer, dimmed backlight while running, short beep on phase change. | Timer host test |
+| Album | Browse up to six 120x160 RGB565 images. The hotspot page resizes a photo in the browser and uploads it. Empty slots are warm gradients. | Not host-tested beyond the file format |
+| Calendar | Today agenda, month grid, lunar date, solar term, sexagenary cycle, and a compact suitable/avoid list from the twelve day-officer cycle. SNTP uses `CST-8`. ICS URL and extra events come from the hotspot page and are cached on FAT. | Lunar dates 2024-02-10, 2024-02-04, 2024-04-04, 2023-03-22, 2025-01-29 and a small ICS sample |
+| Game | Snake with relative turns (Up left, Down right). Best score in NVS. | Step/collision host test |
+| Idle | Clock, lunar line, next event, battery, then deep sleep with key wake. | Sleep path reuses the BSP deep-sleep order. On-device wake is unverified |
+| Tesla key | P-256 key in NVS via PSA Crypto. VIN check and BLE local-name hash. Builds vehicle-command frames for add-key (present-key / whitelist) and for lock, unlock, wake, trunk, charge port, and charge state. | Frame bytes and VIN rules. **Needs a real car** for radio session and owner card tap |
+| NFC | Explains the passive NTAG213, shows a vCard QR, and tells the user to write the tag from a phone. Optional PN532 read-only driver is Kconfig `PASSPORT_PN532_READER`, off by default. No card cloning. | NDEF size for the default profile |
+| Hardware tests | Existing display, button, audio, battery, Wi-Fi, BLE, and low-power demos. | Existing demo host tests |
+
+## Lunar data
+
+Month lengths for 1900-2101 and solar-term dates for 1900-2100 were tabulated
+from the Shou-Xing algorithm through the MIT-licensed `lunar-python` package
+(`6tail/lunar-python`). The firmware stores the dates, not that project's
+code. The suitable/avoid lines are a short original mapping of the twelve
+day officers, not a commercial almanac. Sample checks: 2024-02-10 is lunar
+2024-01-01 and day-officer index Full; 2024-02-04 is Start of Spring;
+2023-03-22 is the leap second month.
+
+## Memory
+
+Only one heavy screen is active. Voice uses a 512-sample chunk instead of a
+multi-second RAM buffer. Photos and the avatar are one RGB565 buffer freed
+when the screen closes. Wi-Fi and NimBLE are started on entry and stopped on
+exit. The ESP-IDF 6.1.1 `idf.py size` report for this firmware is: flash code
+`.text` 1,487,430 bytes, flash data `.rodata` 326,692 bytes, total image
+1,943,161 bytes. DRAM uses 153,711 bytes (47.84%) of 321,296, leaving 167,585.
+The application binary is about 1.85 MB inside the 3 MB factory partition.

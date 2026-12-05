@@ -17,6 +17,12 @@ Store reusable font files and generated font sources in `fonts/`.
 - Check Flash and internal-RAM impact before adding a font; the ESP32-C3 has no PSRAM.
 - Do not commit fonts whose license does not permit redistribution.
 
+`fonts/passport_tc_16.c` is a 16 px, 4 bpp LVGL subset of Noto Sans CJK TC
+Regular (SIL Open Font License 1.1, see `fonts/OFL-NotoSansCJKtc.txt`).
+It was generated with `lv_font_conv` 1.5.3 from the launcher UI strings plus
+ASCII `0x20-0x7E`. The full OTF is not committed. Flash cost is about 278 KB
+of read-only data; it is not copied into RAM except for the glyph cache.
+
 ## Images
 
 Store reusable source images and generated display assets in `images/`.

@@ -86,6 +86,28 @@ run_static_checks() {
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
         tests/test_key_guard.c -o "${test_dir}/test_key_guard"
     "${test_dir}/test_key_guard"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_launcher_nav.c main/launcher_nav.c \
+        -o "${test_dir}/test_launcher_nav"
+    "${test_dir}/test_launcher_nav"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_badge_store.c main/badge_store.c main/utf8_util.c main/ndef_msg.c \
+        -o "${test_dir}/test_badge_store"
+    "${test_dir}/test_badge_store"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_settings_model.c main/settings_model.c main/voice_memo.c \
+        -o "${test_dir}/test_settings_model"
+    "${test_dir}/test_settings_model"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_tesla_proto.c main/tesla_proto.c main/tesla_vin.c \
+        -o "${test_dir}/test_tesla_proto"
+    "${test_dir}/test_tesla_proto"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_passport_suite.c main/menu_model.c main/passport_cfg.c \
+        main/carrier.c main/lunar.c main/pitch.c main/pomo.c main/snake.c \
+        main/ics_parse.c main/utf8_util.c main/tesla_vin.c \
+        -o "${test_dir}/test_passport_suite"
+    "${test_dir}/test_passport_suite"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Icomponents/bsp/src \
         tests/test_bsp_display_rounding.c components/bsp/src/bsp_display_rounding.c \
         -o "${test_dir}/test_bsp_display_rounding"

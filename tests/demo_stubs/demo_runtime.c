@@ -124,6 +124,10 @@ esp_err_t esp_deep_sleep_enable_gpio_wakeup(uint64_t gpio_pin_mask,
     (void)gpio_pin_mask; (void)mode;
     return ESP_OK;
 }
+esp_err_t esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(uint64_t gpio_pin_mask,
+                                                            esp_sleep_gpio_wake_up_mode_t mode) {
+    return esp_deep_sleep_enable_gpio_wakeup(gpio_pin_mask, mode);
+}
 esp_err_t bsp_i2c_prepare_deep_sleep(void) { return ESP_OK; }
 esp_err_t bsp_display_prepare_deep_sleep(void) { return ESP_OK; }
 esp_err_t bsp_audio_set_format(uint32_t hz, uint8_t bits, uint8_t channels) {

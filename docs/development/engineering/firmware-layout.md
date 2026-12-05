@@ -16,10 +16,13 @@ The default partition table contains exactly:
 | --- | --- | ---: | ---: | --- |
 | `nvs` | data/NVS | `0x9000` | `0x6000` | ESP-IDF and application key-value storage |
 | `phy_init` | data/PHY | `0xF000` | `0x1000` | PHY initialization data |
-| `factory` | app/factory | `0x10000` | `0x7F0000` | The single application image; all remaining Flash |
+| `factory` | app/factory | `0x10000` | `0x300000` | Application image (3 MB) |
+| `storage` | data/fat | `0x310000` | `0x4F0000` | Wear-levelled FAT for voice memos, photos, avatar, and calendar cache |
 
-The default has no OTA slots. This is a starting point, not a restriction on
-user firmware.
+`nvs` and `phy_init` stay at the standard offsets. `storage` is formatted on
+first boot if it is empty. Flashing a merged image from `0x0` can rewrite
+`nvs`; use segmented `idf.py flash` when settings should be kept. The layout
+has no OTA slots.
 
 ## Custom layouts
 

@@ -76,8 +76,11 @@ void bsp_lvgl_unlock(void);
 #define ESP_SLEEP_WAKEUP_TIMER 4
 #define ESP_SLEEP_WAKEUP_GPIO  7
 typedef enum { ESP_GPIO_WAKEUP_GPIO_LOW = 0, ESP_GPIO_WAKEUP_GPIO_HIGH } esp_deepsleep_gpio_wake_up_mode_t;
+typedef esp_deepsleep_gpio_wake_up_mode_t esp_sleep_gpio_wake_up_mode_t;
 esp_err_t esp_deep_sleep_enable_gpio_wakeup(uint64_t gpio_pin_mask,
                                            esp_deepsleep_gpio_wake_up_mode_t mode);
+esp_err_t esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(uint64_t gpio_pin_mask,
+                                                            esp_sleep_gpio_wake_up_mode_t mode);
 esp_err_t esp_sleep_enable_timer_wakeup(uint64_t us);
 esp_err_t esp_sleep_disable_wakeup_source(int source);
 esp_err_t esp_light_sleep_start(void);

@@ -15,6 +15,8 @@
 - 添加字库前评估 Flash 与内部 RAM 影响；ESP32-C3 无 PSRAM。
 - 不提交许可不允许分发的字库。
 
+`fonts/passport_tc_16.c` 是 Noto Sans CJK TC Regular（SIL Open Font License 1.1，见 `fonts/OFL-NotoSansCJKtc.txt`）的 16 px、4 bpp LVGL 子集，由 `lv_font_conv` 1.5.3 根据启动器界面字符串和 ASCII `0x20-0x7E` 生成。完整 OTF 不入库。只读 Flash 约 278 KB，除字形缓存外不整表进入 RAM。
+
 ## 图片（images）
 
 可复用的源图与生成的显示资产放在 `images/`。

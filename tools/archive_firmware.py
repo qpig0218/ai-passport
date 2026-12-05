@@ -110,6 +110,7 @@ def parse_flash_args(raw: bytes) -> dict[str, int]:
             if len(fields) % 2:
                 raise ValueError("invalid flash_args options")
             for key, value in zip(fields[::2], fields[1::2]):
+                key = "--" + key[2:].replace("-", "_")
                 if key not in ("--flash_mode", "--flash_freq", "--flash_size") or key in options:
                     raise ValueError(f"unsupported or duplicate flash_args option: {key}")
                 if not re.fullmatch(r"[A-Za-z0-9]+", value):
