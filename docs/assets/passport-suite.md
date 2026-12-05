@@ -46,7 +46,7 @@ partition is formatted on first boot when empty.
 | App | What it does | Verified without hardware |
 | --- | --- | --- |
 | Launcher and Settings | Three-button menus: action, toggle, number, enum, text. Brightness, sleep, idle, language, Wi-Fi hotspot, battery, about, and every app's settings. | Menu and settings host tests |
-| Badge | Front card (avatar, organization, title, name) and back Taiwan e-invoice carrier barcode (`/` plus 7 characters from `0-9A-Z.+-`, Code 39). Edit over BLE GATT `0xFFF1`-`0xFFF6` or the open hotspot page at `192.168.4.1`. | Carrier and Code 39 tests. On-device scan and phone edit are unverified |
+| Badge | Front is a full-bleed photo with a slim status line, an amber `title // credentials` line, the Latin name in a condensed display face, and the Traditional Chinese name under a divider. Back is the Taiwan e-invoice carrier as Code 39. Left and right flip pages. Edit over BLE GATT `0xFFF1`-`0xFFF6` or the open hotspot page at `192.168.4.1`. The phone page cover-crops the avatar to 160x213. | Carrier and Code 39 tests. On-device scan, phone edit, and the photo layout are unverified |
 | Voice memo | Record, list, play, delete. PCM files on FAT. Default length 4 s at 16 kHz so the chunk buffer stays small. Pitch presets change playback (and can be stored in the file header). Hold Up from most screens starts a memo when that shortcut is enabled. | Pitch-step host test. Audio continuity is unverified |
 | Pomodoro | Work/break timer, dimmed backlight while running, short beep on phase change. The countdown follows elapsed seconds. | Timer host test |
 | Album | Browse up to six 120x160 RGB565 images. The hotspot page resizes a photo in the browser and uploads it. Empty slots are warm gradients. | Not host-tested beyond the file format |
@@ -56,6 +56,12 @@ partition is formatted on first boot when empty.
 | Tesla key | P-256 key in NVS via PSA Crypto. VIN check and BLE local-name hash. Builds vehicle-command frames for add-key (present-key / whitelist) and for lock, unlock, wake, trunk, charge port, and charge state. | Frame bytes and VIN rules. **Needs a real car** for radio session and owner card tap |
 | NFC | Explains the passive NTAG213, shows a vCard QR, and tells the user to write the tag from a phone. Optional PN532 read-only driver is Kconfig `PASSPORT_PN532_READER`, off by default. No card cloning. | NDEF size for the default profile |
 | Hardware tests | Display color and backlight, button ADC log, tone, battery, a Wi-Fi scan list, BLE advertise, and light or deep sleep. These pages use the launcher shell. | Existing demo host tests. The launcher pages are not the pixel demo shell |
+
+## Typography
+
+Menus and Chinese body text use Noto Sans CJK TC Bold at 22 px (4 bpp), with the line box tightened to 26 px so six rows still fit. Small status text uses Share Tech Mono at 16 px. The badge's large Latin name uses Bebas Neue at 44 px. All three are SIL Open Font License 1.1; the license texts are in `assets/fonts/`. The full font files are not in the repository. `tools/gen_ui_fonts.py` rebuilds the bitmap subsets.
+
+Chinese coverage is a bitmap subset, not a live TTF. It includes every non-ASCII character in `main/` plus the 2,600 most frequent Traditional Chinese characters from the 2018 Taiwan list in [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords) (`content/2018/zh_tw/zh_tw_50k.txt`), and the CJK punctuation ranges U+3000–U+303F and U+FF01–U+FF5E. Names or titles outside that subset show a placeholder box. A full CJK face, or `tiny_ttf` with a glyph cache, does not fit the remaining RAM and the 3 MB app partition together. The hero line is Latin because Bebas Neue has no Han glyphs. When the Latin name is empty, the Chinese name is shown in the 22 px face instead.
 
 ## Lunar data
 
@@ -73,6 +79,7 @@ Only one heavy screen is active. Voice uses a 512-sample chunk instead of a
 multi-second RAM buffer. Photos and the avatar are one RGB565 buffer freed
 when the screen closes. Wi-Fi and NimBLE are started on entry and stopped on
 exit. The ESP-IDF 6.1.1 `idf.py size` report for this firmware is: flash code
-`.text` 1,478,412 bytes, flash data `.rodata` 302,528 bytes, total image
-1,909,971 bytes. DRAM uses 153,535 bytes (47.79%) of 321,296, leaving 167,761.
-The application binary is 1,910,128 bytes inside the 3 MB factory partition.
+`.text` 1,482,370 bytes, flash data `.rodata` 1,093,008 bytes, total image
+2,704,409 bytes. DRAM uses 153,663 bytes (47.83%) of 321,296, leaving 167,633.
+The application binary is 2,704,560 bytes inside the 3 MB factory partition
+(about 441 KB free). The CJK bitmap is the largest flash consumer.

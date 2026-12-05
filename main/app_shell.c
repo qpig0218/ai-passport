@@ -82,6 +82,9 @@ static int s_hw_choice;
 static volatile int s_hw_scan;
 static char s_hw_report[160];
 static void *s_pixels;
+static int s_img_w;
+static int s_img_h;
+static lv_image_dsc_t s_img_dsc;
 
 static const menu_item_t k_home[] = {
     {APP_BADGE, MENU_KIND_ACTION, 1, 0, 0, 1},
@@ -412,21 +415,37 @@ static void paint_rgb(uint16_t *pix, int w, int h, int seed)
     }
 }
 
-static bool load_rgb(const char *path, int w, int h)
+static bool load_rgb(const char *path, int fallback_w, int fallback_h)
 {
     drop_pixels();
-    size_t bytes = (size_t)w * (size_t)h * 2;
-    s_pixels = malloc(bytes);
-    if (!s_pixels) return false;
     FILE *file = fopen(path, "rb");
     uint8_t hdr[8];
-    if (!file || fread(hdr, 1, 8, file) != 8 || memcmp(hdr, "PPIM", 4) != 0 ||
-        fread(s_pixels, 1, bytes, file) != bytes) {
-        if (file) fclose(file);
-        paint_rgb(s_pixels, w, h, path ? (unsigned char)path[strlen(path) - 5] : 1);
-        return true;
+    int w = 0;
+    int h = 0;
+    if (file && fread(hdr, 1, 8, file) == 8 && memcmp(hdr, "PPIM", 4) == 0) {
+        w = hdr[4] | (hdr[5] << 8);
+        h = hdr[6] | (hdr[7] << 8);
     }
-    fclose(file);
+    if (w < 16 || h < 16 || w > 160 || h > 220) {
+        if (file) fclose(file);
+        file = NULL;
+        w = fallback_w;
+        h = fallback_h;
+    }
+    size_t bytes = (size_t)w * (size_t)h * 2;
+    s_pixels = malloc(bytes);
+    if (!s_pixels) {
+        if (file) fclose(file);
+        return false;
+    }
+    if (!file || fread(s_pixels, 1, bytes, file) != bytes) {
+        if (file) fclose(file);
+        paint_rgb(s_pixels, w, h, path ? (unsigned char)path[strlen(path) - 1] : 1);
+    } else {
+        fclose(file);
+    }
+    s_img_w = w;
+    s_img_h = h;
     return true;
 }
 
@@ -434,7 +453,7 @@ static void code39_draw(lv_obj_t *parent, const char *text)
 {
     char coded[16];
     snprintf(coded, sizeof(coded), "*%s*", text);
-    int x = 4;
+    int x = 8;
     for (const char *sym = coded; *sym; sym++) {
         const char *pattern = code39_pattern(*sym);
         if (!pattern) continue;
@@ -443,23 +462,242 @@ static void code39_draw(lv_obj_t *parent, const char *text)
             int width = *el == 'w' ? 3 : 1;
             if (bar) {
                 lv_obj_t *rect = lv_obj_create(parent);
-                lv_obj_set_pos(rect, x, 8);
-                lv_obj_set_size(rect, width, 110);
-                lv_obj_set_style_bg_color(rect, lv_color_hex(0x000000), 0);
+                lv_obj_set_pos(rect, x, 10);
+                lv_obj_set_size(rect, width, 120);
+                lv_obj_set_style_bg_color(rect, lv_color_hex(0x111111), 0);
                 lv_obj_set_style_bg_opa(rect, LV_OPA_COVER, 0);
                 lv_obj_set_style_border_width(rect, 0, 0);
                 lv_obj_set_style_radius(rect, 0, 0);
                 lv_obj_set_style_pad_all(rect, 0, 0);
+                lv_obj_remove_flag(rect, LV_OBJ_FLAG_SCROLLABLE);
             }
             x += width;
             bar = !bar;
         }
         x += 1;
     }
-    lv_obj_t *label = lv_label_create(parent);
-    lv_obj_set_style_text_font(label, ui_font(), 0);
-    lv_label_set_text(label, text);
-    lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, 0);
+}
+
+static bool text_has_cjk(const char *text)
+{
+    if (!text) return false;
+    for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
+        if (*p >= 0x80) return true;
+    }
+    return false;
+}
+
+static void ascii_upper_copy(const char *src, char *out, size_t cap)
+{
+    size_t n = 0;
+    if (!src) src = "";
+    for (const unsigned char *p = (const unsigned char *)src; *p && n + 1 < cap; p++) {
+        if (*p >= 0x80) break;
+        unsigned char c = *p;
+        if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 'a' + 'A');
+        out[n++] = (char)c;
+    }
+    while (n > 0 && out[n - 1] == ' ') n--;
+    out[n] = '\0';
+}
+
+static void flat_obj(lv_obj_t *obj)
+{
+    lv_obj_set_style_border_width(obj, 0, 0);
+    lv_obj_set_style_pad_all(obj, 0, 0);
+    lv_obj_set_style_radius(obj, 0, 0);
+    lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+}
+
+static void badge_photo(lv_obj_t *screen)
+{
+    if (!load_rgb(store_avatar_path(), 120, 160)) return;
+    memset(&s_img_dsc, 0, sizeof(s_img_dsc));
+    s_img_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+    s_img_dsc.header.cf = LV_COLOR_FORMAT_RGB565;
+    s_img_dsc.header.w = (uint32_t)s_img_w;
+    s_img_dsc.header.h = (uint32_t)s_img_h;
+    s_img_dsc.header.stride = (uint32_t)s_img_w * 2;
+    s_img_dsc.data_size = (uint32_t)s_img_w * (uint32_t)s_img_h * 2;
+    s_img_dsc.data = s_pixels;
+    lv_obj_t *img = lv_image_create(screen);
+    lv_image_set_src(img, &s_img_dsc);
+    lv_obj_set_pos(img, 0, 0);
+    lv_obj_set_size(img, 240, 320);
+    lv_image_set_inner_align(img, LV_IMAGE_ALIGN_COVER);
+    lv_image_set_antialias(img, false);
+    flat_obj(img);
+}
+
+static void badge_status(lv_obj_t *screen, const char *brand, int page)
+{
+    lv_obj_t *mark = lv_obj_create(screen);
+    lv_obj_set_pos(mark, 12, 10);
+    lv_obj_set_size(mark, 12, 12);
+    lv_obj_set_style_bg_opa(mark, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(mark, lv_color_hex(0xE6B15A), 0);
+    lv_obj_set_style_border_width(mark, 2, 0);
+    lv_obj_set_style_radius(mark, 1, 0);
+    lv_obj_remove_flag(mark, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *name = lv_label_create(screen);
+    lv_obj_set_style_text_font(name, ui_font_mono(), 0);
+    lv_obj_set_style_text_color(name, lv_color_hex(0xF4EFE6), 0);
+    lv_label_set_text(name, brand[0] ? brand : "PASSPORT");
+    lv_obj_set_pos(name, 28, 8);
+    lv_obj_set_width(name, 120);
+    lv_label_set_long_mode(name, LV_LABEL_LONG_CLIP);
+
+    int soc = bsp_battery_soc();
+    lv_obj_t *pct = lv_label_create(screen);
+    lv_obj_set_style_text_font(pct, ui_font_mono(), 0);
+    lv_obj_set_style_text_color(pct, lv_color_hex(0xF4EFE6), 0);
+    if (soc < 0) lv_label_set_text(pct, "--");
+    else lv_label_set_text_fmt(pct, "%d%%", soc);
+    lv_obj_align(pct, LV_ALIGN_TOP_RIGHT, -34, 8);
+
+    lv_obj_t *shell = lv_obj_create(screen);
+    lv_obj_set_size(shell, 18, 10);
+    lv_obj_align(shell, LV_ALIGN_TOP_RIGHT, -10, 12);
+    lv_obj_set_style_bg_opa(shell, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(shell, lv_color_hex(0xF4EFE6), 0);
+    lv_obj_set_style_border_width(shell, 1, 0);
+    lv_obj_set_style_radius(shell, 1, 0);
+    lv_obj_set_style_pad_all(shell, 1, 0);
+    lv_obj_remove_flag(shell, LV_OBJ_FLAG_SCROLLABLE);
+    if (soc >= 0) {
+        int width = soc * 14 / 100;
+        if (width < 1) width = 1;
+        lv_obj_t *fill = lv_obj_create(shell);
+        lv_obj_set_size(fill, width, 6);
+        lv_obj_align(fill, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_obj_set_style_bg_color(fill, lv_color_hex(0xF4EFE6), 0);
+        lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(fill, 0, 0);
+        lv_obj_set_style_pad_all(fill, 0, 0);
+        lv_obj_set_style_radius(fill, 0, 0);
+        lv_obj_remove_flag(fill, LV_OBJ_FLAG_SCROLLABLE);
+    }
+
+    lv_obj_t *index = lv_label_create(screen);
+    lv_obj_set_style_text_font(index, ui_font_mono(), 0);
+    lv_obj_set_style_text_color(index, lv_color_hex(0xF4EFE6), 0);
+    lv_label_set_text_fmt(index, "%d/2", page);
+    lv_obj_align(index, LV_ALIGN_BOTTOM_RIGHT, -12, -8);
+}
+
+static void show_badge(void)
+{
+    lv_obj_t *screen = ui_stage(0x101216);
+    const char *name = s_badge.field[BADGE_FIELD_NAME];
+    const char *latin = s_badge.field[BADGE_FIELD_NAME_LATIN];
+    const char *title = s_badge.field[BADGE_FIELD_TITLE];
+    const char *org = s_badge.field[BADGE_FIELD_ORG];
+    const char *cred = s_badge.field[BADGE_FIELD_CREDENTIALS];
+    char brand[20];
+    ascii_upper_copy(org, brand, sizeof(brand));
+
+    if (s_page == 0) {
+        badge_photo(screen);
+        lv_obj_t *shade = lv_obj_create(screen);
+        lv_obj_set_pos(shade, 0, 188);
+        lv_obj_set_size(shade, 240, 132);
+        flat_obj(shade);
+        lv_obj_set_style_bg_color(shade, lv_color_hex(0x101216), 0);
+        lv_obj_set_style_bg_grad_color(shade, lv_color_hex(0x101216), 0);
+        lv_obj_set_style_bg_opa(shade, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_grad_dir(shade, LV_GRAD_DIR_VER, 0);
+        lv_obj_set_style_bg_grad_opa(shade, 230, 0);
+
+        char accent[200];
+        if (title[0] && cred[0]) snprintf(accent, sizeof(accent), "%s // %s", title, cred);
+        else if (title[0]) snprintf(accent, sizeof(accent), "%s", title);
+        else if (cred[0]) snprintf(accent, sizeof(accent), "%s", cred);
+        else snprintf(accent, sizeof(accent), "%s", org[0] ? org : "ID");
+
+        lv_obj_t *accent_label = lv_label_create(screen);
+        lv_obj_set_style_text_font(accent_label, text_has_cjk(accent) ? ui_font() : ui_font_mono(), 0);
+        lv_obj_set_style_text_color(accent_label, lv_color_hex(0xE6B15A), 0);
+        lv_label_set_long_mode(accent_label, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(accent_label, 210);
+        lv_label_set_text(accent_label, accent);
+        lv_obj_set_pos(accent_label, 16, 198);
+
+        char hero[96];
+        ascii_upper_copy(latin, hero, sizeof(hero));
+        bool latin_hero = false;
+        for (char *p = hero; *p; p++) {
+            if (*p >= 'A' && *p <= 'Z') latin_hero = true;
+        }
+        lv_obj_t *bar = lv_obj_create(screen);
+        lv_obj_set_pos(bar, 14, 226);
+        lv_obj_set_size(bar, 4, 36);
+        flat_obj(bar);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(0xE6B15A), 0);
+        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+
+        lv_obj_t *hero_label = lv_label_create(screen);
+        lv_obj_set_style_text_font(hero_label, latin_hero ? ui_font_display() : ui_font(), 0);
+        lv_obj_set_style_text_color(hero_label, lv_color_hex(0xF7F4EE), 0);
+        lv_label_set_long_mode(hero_label, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(hero_label, 200);
+        lv_label_set_text(hero_label, latin_hero ? hero : (name[0] ? name : "PASSPORT"));
+        lv_obj_set_pos(hero_label, 24, 220);
+
+        lv_obj_t *rule = lv_obj_create(screen);
+        lv_obj_set_pos(rule, 16, 268);
+        lv_obj_set_size(rule, 150, 2);
+        flat_obj(rule);
+        lv_obj_set_style_bg_color(rule, lv_color_hex(0xF4EFE6), 0);
+        lv_obj_set_style_bg_opa(rule, LV_OPA_70, 0);
+
+        const char *sub = latin_hero ? (name[0] ? name : title) : (title[0] ? title : org);
+        lv_obj_t *sub_label = lv_label_create(screen);
+        lv_obj_set_style_text_font(sub_label, ui_font(), 0);
+        lv_obj_set_style_text_color(sub_label, lv_color_hex(0xF4EFE6), 0);
+        lv_label_set_long_mode(sub_label, LV_LABEL_LONG_CLIP);
+        lv_obj_set_width(sub_label, 160);
+        lv_label_set_text(sub_label, sub ? sub : "");
+        lv_obj_set_pos(sub_label, 16, 274);
+        badge_status(screen, brand, 1);
+        return;
+    }
+
+    drop_pixels();
+    lv_obj_t *heading = lv_label_create(screen);
+    lv_obj_set_style_text_font(heading, ui_font_mono(), 0);
+    lv_obj_set_style_text_color(heading, lv_color_hex(0xE6B15A), 0);
+    lv_label_set_text(heading, "CARRIER");
+    lv_obj_set_pos(heading, 16, 48);
+
+    lv_obj_t *cjk = lv_label_create(screen);
+    lv_obj_set_style_text_font(cjk, ui_font(), 0);
+    lv_obj_set_style_text_color(cjk, lv_color_hex(0xF4EFE6), 0);
+    lv_label_set_text(cjk, ui_tx(lang(), TX_CODE));
+    lv_obj_set_pos(cjk, 16, 70);
+
+    if (carrier_valid(s_cfg.carrier)) {
+        lv_obj_t *plate = lv_obj_create(screen);
+        lv_obj_set_pos(plate, 8, 112);
+        lv_obj_set_size(plate, 224, 140);
+        flat_obj(plate);
+        lv_obj_set_style_bg_color(plate, lv_color_hex(0xF7F4EE), 0);
+        lv_obj_set_style_bg_opa(plate, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(plate, 6, 0);
+        code39_draw(plate, s_cfg.carrier);
+        lv_obj_t *code = lv_label_create(screen);
+        lv_obj_set_style_text_font(code, ui_font_mono(), 0);
+        lv_obj_set_style_text_color(code, lv_color_hex(0xF4EFE6), 0);
+        lv_label_set_text(code, s_cfg.carrier);
+        lv_obj_align(code, LV_ALIGN_BOTTOM_MID, 0, -36);
+    } else {
+        lv_obj_t *missing = lv_label_create(screen);
+        lv_obj_set_style_text_font(missing, ui_font(), 0);
+        lv_obj_set_style_text_color(missing, lv_color_hex(0xF4EFE6), 0);
+        lv_label_set_text(missing, ui_tx(lang(), TX_NONE_YET));
+        lv_obj_center(missing);
+    }
+    badge_status(screen, brand, 2);
 }
 
 static void beep_task(void *arg)
@@ -471,35 +709,6 @@ static void beep_task(void *arg)
         for (int n = 0; n < 6; n++) bsp_audio_write(buf, sizeof(buf));
     }
     vTaskDelete(NULL);
-}
-
-static void show_badge(void)
-{
-    lv_obj_t *body = ui_open(ui_tx(lang(), TX_BADGE), ui_tx(lang(), TX_FLIP_HINT));
-    if (s_page == 0) {
-        if (load_rgb(store_avatar_path(), 80, 80)) {
-            lv_obj_t *canvas = lv_canvas_create(body);
-            lv_canvas_set_buffer(canvas, s_pixels, 80, 80, LV_COLOR_FORMAT_RGB565);
-            lv_obj_align(canvas, LV_ALIGN_TOP_MID, 0, 0);
-        }
-        lv_obj_t *label = lv_label_create(body);
-        lv_obj_set_style_text_font(label, ui_font(), 0);
-        lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(label, 200);
-        lv_label_set_text_fmt(label, "%s\n%s\n%s\n%s",
-                              s_badge.field[BADGE_FIELD_ORG],
-                              s_badge.field[BADGE_FIELD_TITLE],
-                              s_badge.field[BADGE_FIELD_NAME],
-                              s_badge.field[BADGE_FIELD_NAME_LATIN]);
-        lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, 0);
-    } else if (carrier_valid(s_cfg.carrier)) {
-        code39_draw(body, s_cfg.carrier);
-    } else {
-        lv_obj_t *label = lv_label_create(body);
-        lv_obj_set_style_text_font(label, ui_font(), 0);
-        lv_label_set_text(label, ui_tx(lang(), TX_NONE_YET));
-        lv_obj_center(label);
-    }
 }
 
 static void show_note_text(const char *title)
@@ -641,7 +850,7 @@ static void show_mode(void)
         lv_obj_t *body = ui_open(ui_tx(l, TX_ALBUM), ui_tx(l, TX_FLIP_HINT));
         if (load_rgb(store_photo_path(s_photo), 120, 160)) {
             lv_obj_t *canvas = lv_canvas_create(body);
-            lv_canvas_set_buffer(canvas, s_pixels, 120, 160, LV_COLOR_FORMAT_RGB565);
+            lv_canvas_set_buffer(canvas, s_pixels, s_img_w, s_img_h, LV_COLOR_FORMAT_RGB565);
             lv_obj_center(canvas);
         }
         return;

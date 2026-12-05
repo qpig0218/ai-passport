@@ -189,9 +189,36 @@ static esp_err_t write_image(httpd_req_t *req, const char *path, int expect_w, i
     return ESP_OK;
 }
 
+static esp_err_t write_image_bounds(httpd_req_t *req, const char *path, int max_w, int max_h)
+{
+    if (req->content_len < 8 || req->content_len > 8 + max_w * max_h * 2) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "image");
+    }
+    char *body = NULL;
+    esp_err_t err = read_body(req, &body, (size_t)req->content_len);
+    if (err != ESP_OK || !body) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "image");
+    uint16_t w = (uint8_t)body[4] | ((uint16_t)(uint8_t)body[5] << 8);
+    uint16_t h = (uint8_t)body[6] | ((uint16_t)(uint8_t)body[7] << 8);
+    int ok = memcmp(body, "PPIM", 4) == 0 && w >= 16 && h >= 16 && w <= max_w && h <= max_h &&
+             req->content_len == 8 + (int)w * (int)h * 2;
+    if (ok) {
+        FILE *file = fopen(path, "wb");
+        if (file) {
+            fwrite(body, 1, (size_t)req->content_len, file);
+            fclose(file);
+        } else {
+            ok = 0;
+        }
+    }
+    free(body);
+    if (!ok) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "format");
+    httpd_resp_sendstr(req, "ok");
+    return ESP_OK;
+}
+
 static esp_err_t handle_avatar(httpd_req_t *req)
 {
-    return write_image(req, store_avatar_path(), 80, 80);
+    return write_image_bounds(req, store_avatar_path(), 160, 220);
 }
 
 static esp_err_t handle_photo(httpd_req_t *req)

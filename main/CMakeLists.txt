@@ -40,5 +40,7 @@ idf_component_register(
 )
 
 target_sources(${COMPONENT_LIB} PRIVATE
-    "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/passport_tc_16.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/passport_cjk_22.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/passport_mono_16.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/passport_display_44.c"
 )
