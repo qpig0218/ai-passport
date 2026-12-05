@@ -35,6 +35,9 @@
 #define ACT_SET_HW 219
 #define ACT_MEMO_PLAY 230
 #define ACT_MEMO_DEL 231
+#define ACT_NOTIFY 250
+#define ACT_NAMECARD 251
+#define ACT_CAL_FEED 252
 #define ACT_CMD_UNLOCK 240
 #define ACT_CMD_LOCK 241
 #define ACT_CMD_WAKE 242

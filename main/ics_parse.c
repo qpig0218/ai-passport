@@ -21,12 +21,29 @@ static int parse_stamp(const char *value, cal_event_t *event)
         hour = (value[9] - '0') * 10 + (value[10] - '0');
         minute = (value[11] - '0') * 10 + (value[12] - '0');
     }
-    if (month < 1 || month > 12 || day < 1 || day > 31) return 0;
+    if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return 0;
     event->year = year;
     event->month = month;
     event->day = day;
     event->hour = hour;
     event->minute = minute;
+    if (strchr(value, 'Z') != NULL) {
+        static const int mdays[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+        int leap = event->month == 2 && (event->year % 4 == 0 && (event->year % 100 != 0 || event->year % 400 == 0));
+        event->hour += 8;
+        if (event->hour >= 24) {
+            event->hour -= 24;
+            event->day++;
+            if (event->day > mdays[event->month] + leap) {
+                event->day = 1;
+                event->month++;
+                if (event->month > 12) {
+                    event->month = 1;
+                    event->year++;
+                }
+            }
+        }
+    }
     return 1;
 }
 

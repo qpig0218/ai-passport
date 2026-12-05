@@ -109,5 +109,10 @@ enum {
     TX_PORTAL_ON,
     TX_SLEEPING,
     TX_CARRIER_BAD,
+    TX_NOTIFY,
+    TX_NOT_PAIRED,
+    TX_NAMECARD,
+    TX_NO_SECRET,
+    TX_TESLA_BLOCK,
     TX_COUNT
 };

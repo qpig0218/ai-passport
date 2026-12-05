@@ -5,6 +5,7 @@
 #include "portal_page.h"
 #include "store.h"
 
+#include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -424,16 +425,16 @@ static bool sta_wait(void)
     return false;
 }
 
-static esp_err_t sta_start(const passport_cfg_t *cfg)
+static esp_err_t sta_start_cred(const char *ssid, const char *pass)
 {
-    if (cfg->sta_ssid[0] == '\0') return ESP_ERR_INVALID_STATE;
+    if (ssid == NULL || ssid[0] == '\0') return ESP_ERR_INVALID_STATE;
     wifi_stop();
     esp_err_t err = wifi_prepare();
     if (err != ESP_OK) return err;
     s_netif = esp_netif_create_default_wifi_sta();
     wifi_config_t sta = {0};
-    strncpy((char *)sta.sta.ssid, cfg->sta_ssid, sizeof(sta.sta.ssid) - 1);
-    strncpy((char *)sta.sta.password, cfg->sta_pass, sizeof(sta.sta.password) - 1);
+    strncpy((char *)sta.sta.ssid, ssid, sizeof(sta.sta.ssid) - 1);
+    if (pass != NULL) strncpy((char *)sta.sta.password, pass, sizeof(sta.sta.password) - 1);
     err = esp_wifi_set_mode(WIFI_MODE_STA);
     if (err == ESP_OK) err = esp_wifi_set_config(WIFI_IF_STA, &sta);
     if (err == ESP_OK) err = esp_wifi_start();
@@ -443,6 +444,11 @@ static esp_err_t sta_start(const passport_cfg_t *cfg)
         return ESP_FAIL;
     }
     return ESP_OK;
+}
+
+static esp_err_t sta_start(const passport_cfg_t *cfg)
+{
+    return sta_start_cred(cfg->sta_ssid, cfg->sta_pass);
 }
 
 static esp_err_t sync_unlocked(const passport_cfg_t *cfg)
@@ -511,6 +517,45 @@ esp_err_t net_fetch_ics(const passport_cfg_t *cfg)
 {
     radio_lock();
     esp_err_t err = fetch_unlocked(cfg);
+    radio_unlock();
+    return err;
+}
+
+static esp_err_t fetch_auth_unlocked(const char *ssid, const char *pass, const char *url)
+{
+    if (url == NULL || url[0] == '\0') return ESP_ERR_INVALID_STATE;
+    esp_err_t err = sta_start_cred(ssid, pass);
+    if (err != ESP_OK) return err;
+    esp_http_client_config_t config = {
+        .url = url,
+        .timeout_ms = 12000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    err = client ? esp_http_client_open(client, 0) : ESP_FAIL;
+    FILE *file = NULL;
+    if (err == ESP_OK) file = fopen(store_ics_path(), "wb");
+    if (!file) err = ESP_FAIL;
+    char buf[512];
+    while (err == ESP_OK) {
+        int n = esp_http_client_read(client, buf, sizeof(buf));
+        if (n < 0) err = ESP_FAIL;
+        else if (n == 0) break;
+        else fwrite(buf, 1, (size_t)n, file);
+    }
+    if (file) fclose(file);
+    if (client) {
+        esp_http_client_close(client);
+        esp_http_client_cleanup(client);
+    }
+    wifi_stop();
+    return err;
+}
+
+esp_err_t net_fetch_ics_auth(const char *ssid, const char *pass, const char *url)
+{
+    radio_lock();
+    esp_err_t err = fetch_auth_unlocked(ssid, pass, url);
     radio_unlock();
     return err;
 }

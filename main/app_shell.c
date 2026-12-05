@@ -1,6 +1,9 @@
 #include "app_shell.h"
 
+#include "ancs_client.h"
 #include "badge_ble.h"
+#include "cal_job.h"
+#include "namecard.h"
 #include "badge_img.h"
 #include "badge_pages.h"
 #include "badge_store.h"
@@ -19,6 +22,7 @@
 #include "passport_cfg.h"
 #include "passport_text.h"
 #include "power.h"
+#include "secrets.h"
 #include "shell_ids.h"
 #include "snake.h"
 #include "store.h"
@@ -55,6 +59,9 @@ enum {
     MODE_NFC,
     MODE_NOTE,
     MODE_HW,
+    MODE_NOTIFY,
+    MODE_CARD,
+    MODE_FEED,
 };
 
 static passport_cfg_t s_cfg;
@@ -65,6 +72,8 @@ static menu_state_t s_stack[4];
 static int s_depth;
 static int s_mode;
 static int s_page;
+static int s_row;
+static int s_card_line;
 static int s_memo;
 static int s_photo;
 static int s_day = 1;
@@ -102,6 +111,9 @@ static const menu_item_t k_home[] = {
     {APP_TESLA, MENU_KIND_ACTION, 1, 0, 0, 1},
     {APP_NFC, MENU_KIND_ACTION, 1, 0, 0, 1},
     {APP_HW, MENU_KIND_ACTION, 1, 0, 0, 1},
+    {ACT_NOTIFY, MENU_KIND_ACTION, 1, 0, 0, 1},
+    {ACT_NAMECARD, MENU_KIND_ACTION, 1, 0, 0, 1},
+    {ACT_CAL_FEED, MENU_KIND_ACTION, 1, 0, 0, 1},
     {APP_SETTINGS, MENU_KIND_ACTION, 1, 0, 0, 1},
 };
 static const menu_item_t k_badge_fn[] = {
@@ -343,7 +355,7 @@ static void apply_home_visibility(void)
     if (s_depth != 0) return;
     menu_state_t *st = &s_stack[0];
     for (int i = 0; i < st->count; i++) {
-        st->items[i].visible = cfg_app_enabled(&s_cfg, st->items[i].id);
+        st->items[i].visible = st->items[i].id >= ACT_NOTIFY || cfg_app_enabled(&s_cfg, st->items[i].id);
     }
     if (st->cursor < 0 || st->cursor >= st->count || !st->items[st->cursor].visible) {
         st->cursor = 0;
@@ -775,7 +787,7 @@ static void tick_cb(lv_timer_t *timer)
     } else if (s_mode == MODE_HW && (s_demo == 1 || s_demo == 3 || s_hw_scan == 2)) {
         if (s_hw_scan == 2) s_hw_scan = 3;
         show_mode();
-    } else if (s_mode == MODE_IDLE || s_mode == MODE_MEMO || badge_ble_up()) {
+    } else if (s_mode == MODE_NOTIFY || s_mode == MODE_FEED || s_mode == MODE_IDLE || s_mode == MODE_MEMO || badge_ble_up()) {
         if (badge_ble_take_dirty()) {
             cfg_set_text(&s_cfg, CFG_TEXT_CARRIER, badge_ble_carrier(), strlen(badge_ble_carrier()));
             store_save_badge(&s_badge);
@@ -890,15 +902,91 @@ static void show_mode(void)
         ensure_timer();
         return;
     }
+    if (s_mode == MODE_NOTIFY) {
+        char rows[ANCS_SLOTS][72];
+        int count = ancs_copy(0, NULL);
+        ancs_phase_t phase = ancs_phase();
+        if (phase != ANCS_READY || count == 0) {
+            const char *body = phase == ANCS_FAILED ? ui_tx(l, TX_FAIL) : ui_tx(l, TX_NOT_PAIRED);
+            snprintf(s_note, sizeof(s_note), "%s\nAndroid ANCS unsupported", body);
+            ui_note(ui_tx(l, TX_NOTIFY), s_note, ui_tx(l, TX_BACK_HINT));
+            ensure_timer();
+            return;
+        }
+        if (s_row >= count) s_row = count - 1;
+        if (s_row < 0) s_row = 0;
+        for (int i = 0; i < count; i++) {
+            ancs_note_t note;
+            ancs_copy(i, &note);
+            snprintf(rows[i], sizeof(rows[i]), "%s", note.title[0] ? note.title : note.app);
+        }
+        ui_menu(ui_tx(l, TX_NOTIFY), ui_tx(l, TX_BACK_HINT), rows, count, s_row);
+        ensure_timer();
+        return;
+    }
+    if (s_mode == MODE_CARD) {
+        const char *payload = s_card_line ? namecard_line() : namecard_vcard();
+        uint8_t ndef[144];
+        size_t nlen = 0;
+        lv_obj_t *body = ui_open(ui_tx(l, TX_NAMECARD), ui_tx(l, TX_BACK_HINT));
+        lv_obj_t *qr = lv_qrcode_create(body);
+        lv_qrcode_set_size(qr, 132);
+        lv_qrcode_update(qr, payload, (uint32_t)strlen(payload));
+        lv_obj_align(qr, LV_ALIGN_TOP_MID, 0, 0);
+        lv_obj_t *hint = lv_label_create(body);
+        lv_obj_set_style_text_font(hint, ui_font(), 0);
+        lv_obj_set_style_text_color(hint, lv_color_hex(0xF4EFE6), 0);
+        lv_obj_set_width(hint, 200);
+        lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
+        namecard_ntag_ndef(ndef, sizeof(ndef), &nlen);
+        lv_label_set_text_fmt(hint, "%s\n%s\nNTAG213 %u", ui_tx(l, TX_TAG), ui_tx(l, TX_WRITE_HELP), (unsigned)nlen);
+        lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, 0);
+        (void)qr;
+        return;
+    }
+    if (s_mode == MODE_FEED) {
+        cal_event_t events[8];
+        char rows[8][72];
+        int count = cal_job_copy(events, 8);
+        int state = cal_job_state();
+        if (count > 8) count = 8;
+        if (state == 4) {
+            ui_note(ui_tx(l, TX_CAL), ui_tx(l, TX_NO_SECRET), ui_tx(l, TX_BACK_HINT));
+            return;
+        }
+        if (state == 1 && count == 0) {
+            ui_note(ui_tx(l, TX_CAL), ui_tx(l, TX_SYNC), ui_tx(l, TX_BACK_HINT));
+            ensure_timer();
+            return;
+        }
+        if (state == 3 && count == 0) {
+            ui_note(ui_tx(l, TX_CAL), ui_tx(l, TX_FAIL), ui_tx(l, TX_BACK_HINT));
+            return;
+        }
+        if (count == 0) {
+            ui_note(ui_tx(l, TX_CAL), ui_tx(l, TX_NO_EVENT), ui_tx(l, TX_BACK_HINT));
+            return;
+        }
+        if (s_row >= count) s_row = count - 1;
+        for (int i = 0; i < count; i++) {
+            snprintf(rows[i], sizeof(rows[i]), "%02d/%02d %02d:%02d %s", events[i].month, events[i].day,
+                     events[i].hour, events[i].minute, events[i].summary);
+        }
+        ui_menu(ui_tx(l, TX_CAL), ui_tx(l, TX_BACK_HINT), rows, count, s_row);
+        ensure_timer();
+        return;
+    }
     if (s_mode == MODE_TESLA) {
         uint8_t pub[65] = {0};
         char hex[9] = "--------";
         char name[19] = "";
         if (tesla_ensure_key(pub) == ESP_OK) tesla_pubkey_hex(pub, hex);
         if (s_cfg.vin[0]) tesla_local_name_vin(s_cfg.vin, name);
-        snprintf(s_note, sizeof(s_note), "%s %s\n%s %s\n%s\n%s",
-                 ui_tx(l, TX_VIN), s_cfg.vin[0] ? s_cfg.vin : ui_tx(l, TX_NONE_YET),
-                 "ID", hex, name, ui_tx(l, TX_NEED_CAR));
+        snprintf(s_note, sizeof(s_note), "%s\n%s\n%s",
+                 ui_tx(l, TX_TESLA_BLOCK), ui_tx(l, TX_READER_OFF), ui_tx(l, TX_NEED_CAR));
+        (void)hex;
+        (void)name;
+        (void)pub;
         ui_note(ui_tx(l, TX_TESLA), s_note, ui_tx(l, TX_BACK_HINT));
         return;
     }
@@ -940,17 +1028,8 @@ static void open_portal(void)
 
 static void run_command(int cmd)
 {
-    uint8_t pub[65];
-    uint8_t frame[800];
-    size_t n = 0;
-    if (tesla_ensure_key(pub) != ESP_OK ||
-        tesla_build_ui_command(cmd, &s_cfg, pub, frame, sizeof(frame), &n) != ESP_OK) {
-        snprintf(s_note, sizeof(s_note), "%s", ui_tx(lang(), TX_FAIL));
-    } else {
-        snprintf(s_note, sizeof(s_note), "%s\n%u bytes\n%s", ui_menu_label(lang(), ACT_CMD_UNLOCK + (cmd > 0 ? cmd - 1 : 0)),
-                 (unsigned)n, ui_tx(lang(), TX_NEED_CAR));
-    }
-    (void)frame;
+    (void)cmd;
+    snprintf(s_note, sizeof(s_note), "%s\n%s", ui_tx(lang(), TX_TESLA_BLOCK), ui_tx(lang(), TX_NEED_CAR));
     s_mode = MODE_NOTE;
     show_note_text(ui_tx(lang(), TX_TESLA));
 }
@@ -1163,7 +1242,27 @@ static void activate(int id)
         run_command(id - ACT_CMD_UNLOCK + 1);
         return;
     }
-    if (id == ACT_NFC_INFO || id == ACT_NFC_QR) { s_mode = MODE_NFC; show_mode(); return; }
+    if (id == ACT_NFC_INFO || id == ACT_NFC_QR || id == ACT_NAMECARD) {
+        s_card_line = 0;
+        s_mode = id == ACT_NAMECARD ? MODE_CARD : MODE_NFC;
+        show_mode();
+        return;
+    }
+    if (id == ACT_NOTIFY) {
+        badge_ble_stop();
+        s_row = 0;
+        s_mode = MODE_NOTIFY;
+        ancs_start();
+        show_mode();
+        return;
+    }
+    if (id == ACT_CAL_FEED) {
+        s_row = 0;
+        s_mode = MODE_FEED;
+        cal_job_kick(0);
+        show_mode();
+        return;
+    }
     if (id == ACT_HW_SHOW) {
         static menu_item_t items[7];
         for (int i = 0; i < 7; i++) {
@@ -1193,6 +1292,7 @@ static void activate(int id)
 static void go_back(void)
 {
     if (s_mode == MODE_BADGE) bsp_display_backlight(s_cfg.brightness);
+    if (s_mode == MODE_NOTIFY) ancs_stop();
     if (s_demo >= 0) {
         leave_hw_item();
         return;
@@ -1351,6 +1451,14 @@ void shell_input(bsp_btn_t btn, bsp_btn_ev_t ev)
     if (s_mode == MODE_BADGE) {
         if (btn == BSP_BTN_UP) s_page = (s_page + 2) % 3;
         else s_page = (s_page + 1) % 3;
+        show_mode();
+    } else if (s_mode == MODE_NOTIFY || s_mode == MODE_FEED) {
+        if (btn == BSP_BTN_UP && s_row > 0) s_row--;
+        if (btn == BSP_BTN_DOWN) s_row++;
+        if (s_mode == MODE_FEED && btn == BSP_BTN_OK) cal_job_kick(1);
+        show_mode();
+    } else if (s_mode == MODE_CARD) {
+        if (btn == BSP_BTN_OK) s_card_line = !s_card_line;
         show_mode();
     } else if (s_mode == MODE_MEMO) {
         char path[40];

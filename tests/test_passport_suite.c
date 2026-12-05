@@ -1,4 +1,6 @@
 #include "carrier.h"
+#include "namecard.h"
+#include "secrets.h"
 #include "ics_parse.h"
 #include "idle_gate.h"
 #include "lunar.h"
@@ -173,6 +175,24 @@ static void test_rest(void)
     assert(events[0].hour == 9 && events[0].day == 5);
     assert(cal_next_index(events, n, 2024, 12, 5, 10, 0) == 1);
     assert(cal_next_index(events, n, 2024, 12, 5, 8, 0) == 0);
+
+    const char *utc =
+        "BEGIN:VEVENT\nSUMMARY:Flight\nDTSTART:20260731T020000Z\nEND:VEVENT\n"
+        "BEGIN:VEVENT\nSUMMARY:Late\nDTSTART:20260731T200000Z\nEND:VEVENT\n";
+    n = ics_parse(utc, events, 4);
+    assert(n == 2);
+    assert(events[0].day == 31 && events[0].hour == 10 && events[0].minute == 0);
+    assert(strcmp(events[0].summary, "Flight") == 0);
+    assert(events[1].month == 8 && events[1].day == 1 && events[1].hour == 4);
+    assert(secret_placeholder("PLACEHOLDER_SSID"));
+    assert(secret_placeholder(""));
+    assert(!secret_placeholder("home-ssid"));
+    uint8_t ndef[144];
+    size_t nlen = 0;
+    assert(namecard_ntag_ndef(ndef, sizeof(ndef), &nlen));
+    assert(nlen <= 144 && ndef[0] == 0x03 && ndef[nlen - 1] == 0xFE);
+    assert(strstr(namecard_vcard(), "drctliao@theoneai.com.tw") != NULL);
+    assert(strcmp(namecard_line(), "https://line.me/ti/p/o1bcPx9J_Q") == 0);
 
     idle_gate_t gate;
     idle_gate_arm(&gate, 30, 120);

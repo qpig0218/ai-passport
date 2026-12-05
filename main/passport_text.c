@@ -23,6 +23,7 @@ static const char *const k_zh[TX_COUNT] = {
     "被動標籤", "請用手機寫入", "不支援複製門禁或悠遊卡", "讀卡機未編譯",
     "螢幕", "按鍵", "音訊", "無線網路", "低功耗",
     "熱點已開", "即將休眠", "條碼格式錯誤",
+    "通知", "未與 iPhone 配對", "名片", "尚未寫入 NVS", "沒有讀卡器，加密會話未完成",
 };
 
 static const char *const k_en[TX_COUNT] = {
@@ -43,6 +44,7 @@ static const char *const k_en[TX_COUNT] = {
     "Passive tag", "Write it from a phone", "No cloning of access or transit cards", "Reader not built",
     "Display", "Buttons", "Audio", "Wi-Fi demo", "Low power",
     "Hotspot is on", "Sleeping soon", "Bad carrier code",
+    "Notifications", "Not paired to iPhone", "Name card", "NVS secret missing", "No NFC reader; encrypted session not done",
 };
 
 _Static_assert(sizeof(k_zh) / sizeof(k_zh[0]) == TX_COUNT, "zh table");
@@ -197,6 +199,9 @@ const char *ui_menu_label(int lang, int id)
     case ACT_NFC_INFO: return ui_tx(lang, TX_TAG);
     case ACT_NFC_QR: return ui_tx(lang, TX_CODE);
     case ACT_HW_SHOW: return ui_tx(lang, TX_HW);
+    case ACT_NOTIFY: return ui_tx(lang, TX_NOTIFY);
+    case ACT_NAMECARD: return ui_tx(lang, TX_NAMECARD);
+    case ACT_CAL_FEED: return ui_tx(lang, TX_CAL);
     case ACT_PORTAL: return ui_tx(lang, TX_WIFI);
     case ACT_ABOUT: return ui_tx(lang, TX_ABOUT);
     case ACT_BATTERY: return ui_tx(lang, TX_BATTERY);
