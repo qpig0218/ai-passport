@@ -1,0 +1,12 @@
+menu "Passport launcher"
+
+    config PASSPORT_PN532_READER
+        bool "Optional external PN532 reader over the board I2C bus"
+        default n
+        help
+            Off by default. The on-board NFC part is a passive NTAG213 with no
+            MCU connection. Enabling this compiles a read-only PN532 driver for
+            the user's own ISO14443A / NTAG tags. It does not emulate or clone
+            MIFARE Classic, transit cards, or access-control cards.
+
+endmenu

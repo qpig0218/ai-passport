@@ -17,6 +17,21 @@ Store reusable font files and generated font sources in `fonts/`.
 - Check Flash and internal-RAM impact before adding a font; the ESP32-C3 has no PSRAM.
 - Do not commit fonts whose license does not permit redistribution.
 
+The launcher compiles three LVGL bitmap fonts. Full font files are not
+committed. Rebuild them with `tools/gen_ui_fonts.py`.
+
+| File | Face | Size | License |
+| --- | --- | --- | --- |
+| `fonts/passport_display_44.c` | Bebas Neue | 44 px, 4 bpp, ASCII | SIL OFL 1.1, `fonts/OFL-BebasNeue.txt` |
+| `fonts/passport_mono_16.c` | Share Tech Mono | 16 px, 4 bpp, ASCII | SIL OFL 1.1, `fonts/OFL-ShareTechMono.txt` |
+| `fonts/passport_cjk_22.c` | Noto Sans CJK TC Bold | 22 px, 4 bpp | SIL OFL 1.1, `fonts/OFL-NotoSansCJKtc.txt` |
+
+`fonts/cjk_subset.txt` is the character list baked into the CJK font: the
+non-ASCII characters under `main/`, the 2,600 most frequent Traditional
+Chinese characters from hermitdave/FrequencyWords 2018 `zh_tw`, and CJK
+punctuation. The generated CJK line box is tightened to 26 px. Glyphs live
+in flash and are not copied into RAM as a whole.
+
 ## Images
 
 Store reusable source images and generated display assets in `images/`.

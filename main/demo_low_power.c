@@ -133,7 +133,7 @@ static void sleep_task(void *arg)
             // 任一键把该脚拉到低电平,故按低电平武装。第一个参数是【位掩码】,
             // 不是引脚号。
             log_deep_sleep_warning("GPIO wake arm",
-                                   esp_deep_sleep_enable_gpio_wakeup(
+                                   esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(
                                        1ULL << BSP_BTN_GPIO, ESP_GPIO_WAKEUP_GPIO_LOW));
 
             // CW2017 与 ES8311 共用 I2C，必须先完成电量计写入/回读。

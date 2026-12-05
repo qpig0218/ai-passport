@@ -16,10 +16,19 @@ The default partition table contains exactly:
 | --- | --- | ---: | ---: | --- |
 | `nvs` | data/NVS | `0x9000` | `0x6000` | ESP-IDF and application key-value storage |
 | `phy_init` | data/PHY | `0xF000` | `0x1000` | PHY initialization data |
-| `factory` | app/factory | `0x10000` | `0x7F0000` | The single application image; all remaining Flash |
+| `factory` | app/factory | `0x10000` | `0x300000` | Application image (3 MB) |
+| `badgeimg` | data/undefined | `0x310000` | `0x50000` | Two raw 240x320 RGB565 badge frames |
+| `storage` | data/fat | `0x360000` | `0x4A0000` | Wear-levelled FAT for voice memos, photos, and calendar cache |
 
-The default has no OTA slots. This is a starting point, not a restriction on
-user firmware.
+`nvs` and `phy_init` stay at the standard offsets. `badgeimg` slot 0 is at
+`0x310000` and slot 1 is at `0x336000` (stride `0x26000`). Each slot is a
+16-byte `BDG1` header plus 153600 bytes of little-endian RGB565. The firmware
+maps the partition and does not copy the frame into RAM. `storage` is
+formatted on first boot if it is empty. Moving `storage` to make room for
+`badgeimg` makes the previous FAT unreadable, so the first boot after this
+partition change reformats it and drops memos, album photos, and the ICS
+cache. Flashing a merged image from `0x0` can rewrite `nvs`; use segmented
+`idf.py flash` when settings should be kept. The layout has no OTA slots.
 
 ## Custom layouts
 

@@ -15,6 +15,16 @@
 - 添加字库前评估 Flash 与内部 RAM 影响；ESP32-C3 无 PSRAM。
 - 不提交许可不允许分发的字库。
 
+启动器编译三套 LVGL 点阵字。完整字库文件不入库，用 `tools/gen_ui_fonts.py` 重新生成。
+
+| 文件 | 字族 | 规格 | 许可 |
+| --- | --- | --- | --- |
+| `fonts/passport_display_44.c` | Bebas Neue | 44 px、4 bpp、ASCII | SIL OFL 1.1，`fonts/OFL-BebasNeue.txt` |
+| `fonts/passport_mono_16.c` | Share Tech Mono | 16 px、4 bpp、ASCII | SIL OFL 1.1，`fonts/OFL-ShareTechMono.txt` |
+| `fonts/passport_cjk_22.c` | Noto Sans CJK TC Bold | 22 px、4 bpp | SIL OFL 1.1，`fonts/OFL-NotoSansCJKtc.txt` |
+
+`fonts/cjk_subset.txt` 是点阵里的字符：`main/` 中的非 ASCII、hermitdave/FrequencyWords 2018 年台湾词频前 2600 个汉字，以及中文标点。生成后的中文行高收成 26 px。字形放在 Flash，不会整表复制进 RAM。
+
 ## 图片（images）
 
 可复用的源图与生成的显示资产放在 `images/`。

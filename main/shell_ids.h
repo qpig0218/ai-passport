@@ -1,0 +1,36 @@
+#pragma once
+
+#define ACT_BADGE_VIEW 100
+#define ACT_BADGE_CODE 101
+#define ACT_BADGE_BLE 102
+#define ACT_BADGE_AP 103
+#define ACT_VOICE_REC 110
+#define ACT_VOICE_LIST 111
+#define ACT_POMO_RUN 120
+#define ACT_ALBUM_VIEW 130
+#define ACT_ALBUM_UP 131
+#define ACT_CAL_TODAY 140
+#define ACT_CAL_MONTH 141
+#define ACT_CAL_SYNC 142
+#define ACT_GAME_PLAY 150
+#define ACT_IDLE_SHOW 160
+#define ACT_NFC_INFO 180
+#define ACT_NFC_QR 181
+#define ACT_HW_SHOW 190
+#define ACT_PORTAL 200
+#define ACT_ABOUT 201
+#define ACT_BATTERY 202
+#define ACT_SET_BADGE 210
+#define ACT_SET_VOICE 211
+#define ACT_SET_POMO 212
+#define ACT_SET_ALBUM 213
+#define ACT_SET_CAL 214
+#define ACT_SET_GAME 215
+#define ACT_SET_IDLE 216
+#define ACT_SET_NFC 218
+#define ACT_SET_HW 219
+#define ACT_MEMO_PLAY 230
+#define ACT_MEMO_DEL 231
+#define ACT_NOTIFY 250
+#define ACT_NAMECARD 251
+#define ACT_CAL_FEED 252

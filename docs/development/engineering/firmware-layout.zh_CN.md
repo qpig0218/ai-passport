@@ -15,9 +15,11 @@ ESP32-C3。默认布局不预留产品专用身份、OTA 或未使用的数据�
 | --- | --- | ---: | ---: | --- |
 | `nvs` | data/NVS | `0x9000` | `0x6000` | ESP-IDF 与应用键值存储 |
 | `phy_init` | data/PHY | `0xF000` | `0x1000` | PHY 初始化数据 |
-| `factory` | app/factory | `0x10000` | `0x7F0000` | 唯一应用镜像，占用全部剩余 Flash |
+| `factory` | app/factory | `0x10000` | `0x300000` | 应用程序镜像（3 MB） |
+| `badgeimg` | data/undefined | `0x310000` | `0x50000` | 两张 240x320 RGB565 识别证底图 |
+| `storage` | data/fat | `0x360000` | `0x4A0000` | 磨损均衡 FAT，存放语音便条、照片与日历缓存 |
 
-默认布局没有 OTA 槽；它只是起点，不限制用户固件。
+`nvs` 与 `phy_init` 保持标准偏移。`badgeimg` 的第 0 槽在 `0x310000`，第 1 槽在 `0x336000`（步长 `0x26000`）。每槽是 16 字节 `BDG1` 头加 153600 字节小端 RGB565。固件用 `esp_partition_mmap` 显示，不把整帧复制进 RAM。`storage` 在首次启动且为空时格式化。为腾出 `badgeimg` 而移动 `storage` 后，旧的 FAT 无法再读，第一次开机会重新格式化，便条、相册和 ICS 缓存会清空。从 `0x0` 烧录合并镜像可能重写 `nvs`；需要保留设置时使用分段 `idf.py flash`。该布局没有 OTA 槽。
 
 ## 自定义布局
 

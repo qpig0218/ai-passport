@@ -1,5 +1,32 @@
 idf_component_register(
     SRCS "main.c"
+         "app_shell.c"
+         "ui_kit.c"
+         "passport_text.c"
+         "passport_cfg.c"
+         "menu_model.c"
+         "store.c"
+         "power.c"
+         "net_portal.c"
+         "badge_ble.c"
+         "voice_io.c"
+         "badge_store.c"
+         "badge_pages.c"
+         "badge_img.c"
+         "code39_layout.c"
+         "secrets.c"
+         "namecard.c"
+         "ancs_client.c"
+         "cal_job.c"
+         "utf8_util.c"
+         "carrier.c"
+         "lunar.c"
+         "pitch.c"
+         "pomo.c"
+         "snake.c"
+         "idle_gate.c"
+         "ics_parse.c"
+         "ndef_msg.c"
          "demo_navigation.c"
          "ui_pixel.c"
          "ui_pixel_math.c"
@@ -12,5 +39,12 @@ idf_component_register(
          "demo_ble.c"
          "demo_low_power.c"
     INCLUDE_DIRS "."
-    REQUIRES bsp bt esp_event esp_hw_support esp_netif esp_timer esp_wifi nvs_flash
+    REQUIRES bsp bt esp_event esp_hw_support esp_netif esp_partition esp_timer esp_wifi nvs_flash
+             esp_http_server esp_http_client fatfs wear_levelling passport_portal mbedtls
+)
+
+target_sources(${COMPONENT_LIB} PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/passport_cjk_22.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/passport_mono_16.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/passport_display_44.c"
 )
