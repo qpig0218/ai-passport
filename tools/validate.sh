@@ -108,6 +108,12 @@ run_static_checks() {
         main/ics_parse.c main/utf8_util.c main/tesla_vin.c \
         -o "${test_dir}/test_passport_suite"
     "${test_dir}/test_passport_suite"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_code39_layout.c main/code39_layout.c main/carrier.c \
+        -o "${test_dir}/test_code39_layout"
+    "${test_dir}/test_code39_layout" "${test_dir}/code39.pgm"
+    python3 tests/decode_code39.py "${test_dir}/code39.pgm"
+    python3 tests/test_badge_image.py
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Icomponents/bsp/src \
         tests/test_bsp_display_rounding.c components/bsp/src/bsp_display_rounding.c \
         -o "${test_dir}/test_bsp_display_rounding"

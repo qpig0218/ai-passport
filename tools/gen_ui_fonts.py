@@ -105,6 +105,9 @@ def main() -> None:
     args = parser.parse_args()
 
     symbols = source_symbols()
+    for ch in "共同創辦人暨技術長":
+        if ch not in symbols:
+            symbols.append(ch)
     seen = set(symbols)
     han_before = sum(1 for ch in symbols if ord(ch) >= 0x3400)
     symbols.extend(frequent_han(args.freq, seen, HAN_TARGET))

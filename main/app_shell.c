@@ -1,7 +1,10 @@
 #include "app_shell.h"
 
 #include "badge_ble.h"
+#include "badge_img.h"
+#include "badge_pages.h"
 #include "badge_store.h"
+#include "code39_layout.h"
 #include "bsp_audio.h"
 #include "bsp_battery.h"
 #include "bsp_button.h"
@@ -56,6 +59,8 @@ enum {
 
 static passport_cfg_t s_cfg;
 static badge_profile_t s_badge;
+static badge_pages_t s_pages;
+static lv_image_dsc_t s_badge_dsc;
 static menu_state_t s_stack[4];
 static int s_depth;
 static int s_mode;
@@ -509,195 +514,170 @@ static void flat_obj(lv_obj_t *obj)
     lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
 }
 
-static void badge_photo(lv_obj_t *screen)
+static void badge_chrome(lv_obj_t *screen, int page, int pages)
 {
-    if (!load_rgb(store_avatar_path(), 120, 160)) return;
-    memset(&s_img_dsc, 0, sizeof(s_img_dsc));
-    s_img_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-    s_img_dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-    s_img_dsc.header.w = (uint32_t)s_img_w;
-    s_img_dsc.header.h = (uint32_t)s_img_h;
-    s_img_dsc.header.stride = (uint32_t)s_img_w * 2;
-    s_img_dsc.data_size = (uint32_t)s_img_w * (uint32_t)s_img_h * 2;
-    s_img_dsc.data = s_pixels;
-    lv_obj_t *img = lv_image_create(screen);
-    lv_image_set_src(img, &s_img_dsc);
-    lv_obj_set_pos(img, 0, 0);
-    lv_obj_set_size(img, 240, 320);
-    lv_image_set_inner_align(img, LV_IMAGE_ALIGN_COVER);
-    lv_image_set_antialias(img, false);
-    flat_obj(img);
-}
-
-static void badge_status(lv_obj_t *screen, const char *brand, int page)
-{
-    lv_obj_t *mark = lv_obj_create(screen);
-    lv_obj_set_pos(mark, 12, 10);
-    lv_obj_set_size(mark, 12, 12);
-    lv_obj_set_style_bg_opa(mark, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_color(mark, lv_color_hex(0xE6B15A), 0);
-    lv_obj_set_style_border_width(mark, 2, 0);
-    lv_obj_set_style_radius(mark, 1, 0);
-    lv_obj_remove_flag(mark, LV_OBJ_FLAG_SCROLLABLE);
-
-    lv_obj_t *name = lv_label_create(screen);
-    lv_obj_set_style_text_font(name, ui_font_mono(), 0);
-    lv_obj_set_style_text_color(name, lv_color_hex(0xF4EFE6), 0);
-    lv_label_set_text(name, brand[0] ? brand : "PASSPORT");
-    lv_obj_set_pos(name, 28, 8);
-    lv_obj_set_width(name, 120);
-    lv_label_set_long_mode(name, LV_LABEL_LONG_CLIP);
-
     int soc = bsp_battery_soc();
     lv_obj_t *pct = lv_label_create(screen);
     lv_obj_set_style_text_font(pct, ui_font_mono(), 0);
     lv_obj_set_style_text_color(pct, lv_color_hex(0xF4EFE6), 0);
     if (soc < 0) lv_label_set_text(pct, "--");
     else lv_label_set_text_fmt(pct, "%d%%", soc);
-    lv_obj_align(pct, LV_ALIGN_TOP_RIGHT, -34, 8);
+    lv_obj_align(pct, LV_ALIGN_TOP_RIGHT, -34, 10);
 
     lv_obj_t *shell = lv_obj_create(screen);
-    lv_obj_set_size(shell, 18, 10);
-    lv_obj_align(shell, LV_ALIGN_TOP_RIGHT, -10, 12);
+    lv_obj_set_size(shell, 20, 11);
+    lv_obj_align(shell, LV_ALIGN_TOP_RIGHT, -10, 14);
     lv_obj_set_style_bg_opa(shell, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_color(shell, lv_color_hex(0xF4EFE6), 0);
     lv_obj_set_style_border_width(shell, 1, 0);
-    lv_obj_set_style_radius(shell, 1, 0);
+    lv_obj_set_style_radius(shell, 2, 0);
     lv_obj_set_style_pad_all(shell, 1, 0);
     lv_obj_remove_flag(shell, LV_OBJ_FLAG_SCROLLABLE);
     if (soc >= 0) {
-        int width = soc * 14 / 100;
+        int width = soc * 16 / 100;
         if (width < 1) width = 1;
         lv_obj_t *fill = lv_obj_create(shell);
-        lv_obj_set_size(fill, width, 6);
+        lv_obj_set_size(fill, width, 7);
         lv_obj_align(fill, LV_ALIGN_LEFT_MID, 0, 0);
+        flat_obj(fill);
         lv_obj_set_style_bg_color(fill, lv_color_hex(0xF4EFE6), 0);
         lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(fill, 0, 0);
-        lv_obj_set_style_pad_all(fill, 0, 0);
-        lv_obj_set_style_radius(fill, 0, 0);
-        lv_obj_remove_flag(fill, LV_OBJ_FLAG_SCROLLABLE);
     }
 
-    lv_obj_t *index = lv_label_create(screen);
+    lv_obj_t *pill = lv_obj_create(screen);
+    lv_obj_set_size(pill, 44, 22);
+    lv_obj_align(pill, LV_ALIGN_BOTTOM_RIGHT, -10, -12);
+    lv_obj_set_style_radius(pill, 11, 0);
+    lv_obj_set_style_bg_color(pill, lv_color_hex(0x141414), 0);
+    lv_obj_set_style_bg_opa(pill, LV_OPA_80, 0);
+    lv_obj_set_style_border_width(pill, 0, 0);
+    lv_obj_remove_flag(pill, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *index = lv_label_create(pill);
     lv_obj_set_style_text_font(index, ui_font_mono(), 0);
     lv_obj_set_style_text_color(index, lv_color_hex(0xF4EFE6), 0);
-    lv_label_set_text_fmt(index, "%d/2", page);
-    lv_obj_align(index, LV_ALIGN_BOTTOM_RIGHT, -12, -8);
+    lv_label_set_text_fmt(index, "%d/%d", page, pages);
+    lv_obj_center(index);
+}
+
+static void badge_fallback_text(lv_obj_t *screen, int slot)
+{
+    const badge_face_t *face = &s_pages.face[slot];
+    lv_obj_t *brand = lv_label_create(screen);
+    lv_obj_set_style_text_font(brand, slot == 0 ? ui_font() : ui_font_mono(), 0);
+    lv_obj_set_style_text_color(brand, lv_color_hex(0xF4EFE6), 0);
+    lv_label_set_text(brand, face->brand);
+    lv_obj_set_pos(brand, 14, 10);
+
+    if (slot == 1 && face->role[0]) {
+        lv_obj_t *kicker = lv_label_create(screen);
+        lv_obj_set_style_text_font(kicker, ui_font_mono(), 0);
+        lv_obj_set_style_text_color(kicker, lv_color_hex(0xE6B15A), 0);
+        lv_label_set_text(kicker, face->role);
+        lv_obj_set_pos(kicker, 16, 186);
+    }
+    lv_obj_t *bar = lv_obj_create(screen);
+    lv_obj_set_pos(bar, 12, 214);
+    lv_obj_set_size(bar, 4, 40);
+    flat_obj(bar);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(0xE6B15A), 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_t *name = lv_label_create(screen);
+    lv_obj_set_style_text_font(name, slot == 0 ? ui_font() : ui_font_display(), 0);
+    lv_obj_set_style_text_color(name, lv_color_hex(0xF7F4EE), 0);
+    lv_label_set_text(name, face->name);
+    lv_obj_set_pos(name, 22, slot == 0 ? 214 : 206);
+    lv_obj_set_width(name, 200);
+    lv_label_set_long_mode(name, LV_LABEL_LONG_CLIP);
+    lv_obj_t *org = lv_label_create(screen);
+    lv_obj_set_style_text_font(org, slot == 0 ? ui_font() : ui_font_mono(), 0);
+    lv_obj_set_style_text_color(org, lv_color_hex(0xF4EFE6), 0);
+    lv_label_set_text(org, face->org);
+    lv_obj_set_pos(org, 16, 274);
+    if (slot == 0) {
+        lv_obj_t *role = lv_label_create(screen);
+        lv_obj_set_style_text_font(role, ui_font(), 0);
+        lv_obj_set_style_text_color(role, lv_color_hex(0xE6B15A), 0);
+        lv_label_set_text(role, face->role);
+        lv_obj_set_pos(role, 16, 296);
+        lv_obj_set_width(role, 180);
+        lv_label_set_long_mode(role, LV_LABEL_LONG_CLIP);
+    }
+}
+
+static void show_photo_page(lv_obj_t *screen, int slot)
+{
+    const uint8_t *pixels = NULL;
+    if (badge_img_view(slot, &pixels)) {
+        memset(&s_badge_dsc, 0, sizeof(s_badge_dsc));
+        s_badge_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+        s_badge_dsc.header.cf = LV_COLOR_FORMAT_RGB565;
+        s_badge_dsc.header.w = BADGE_IMG_W;
+        s_badge_dsc.header.h = BADGE_IMG_H;
+        s_badge_dsc.header.stride = BADGE_IMG_W * 2;
+        s_badge_dsc.data_size = BADGE_IMG_PIXELS;
+        s_badge_dsc.data = pixels;
+        lv_obj_t *img = lv_image_create(screen);
+        lv_image_set_src(img, &s_badge_dsc);
+        lv_obj_set_pos(img, 0, 0);
+        flat_obj(img);
+    } else {
+        badge_fallback_text(screen, slot);
+    }
+    badge_chrome(screen, slot + 1, BADGE_FACE_COUNT);
+}
+
+static void show_carrier_page(lv_obj_t *screen)
+{
+    code39_bar_t bars[80];
+    code39_metrics_t metrics;
+    int count;
+    lv_obj_set_style_bg_color(screen, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_t *heading = lv_label_create(screen);
+    lv_obj_set_style_text_font(heading, ui_font_mono(), 0);
+    lv_obj_set_style_text_color(heading, lv_color_hex(0x1C1F24), 0);
+    lv_label_set_text(heading, "CARRIER");
+    lv_obj_set_pos(heading, 8, 2);
+    lv_obj_t *cjk = lv_label_create(screen);
+    lv_obj_set_style_text_font(cjk, ui_font(), 0);
+    lv_obj_set_style_text_color(cjk, lv_color_hex(0x1C1F24), 0);
+    lv_label_set_text(cjk, ui_tx(lang(), TX_CODE));
+    lv_obj_set_pos(cjk, 92, 0);
+
+    if (!carrier_valid(s_cfg.carrier)) {
+        lv_obj_t *missing = lv_label_create(screen);
+        lv_obj_set_style_text_font(missing, ui_font(), 0);
+        lv_label_set_text(missing, ui_tx(lang(), TX_NONE_YET));
+        lv_obj_center(missing);
+        return;
+    }
+    count = code39_layout_vertical(s_cfg.carrier, 0, 22, 240, 298, 100, bars, 80, &metrics);
+    for (int i = 0; i < count; i++) {
+        lv_obj_t *rect = lv_obj_create(screen);
+        lv_obj_set_pos(rect, bars[i].x, bars[i].y);
+        lv_obj_set_size(rect, bars[i].w, bars[i].h);
+        flat_obj(rect);
+        lv_obj_set_style_bg_color(rect, lv_color_hex(0x000000), 0);
+        lv_obj_set_style_bg_opa(rect, LV_OPA_COVER, 0);
+    }
+    lv_obj_t *code = lv_label_create(screen);
+    lv_obj_set_style_text_font(code, ui_font_mono(), 0);
+    lv_obj_set_style_text_color(code, lv_color_hex(0x111111), 0);
+    lv_label_set_text(code, s_cfg.carrier);
+    lv_obj_set_pos(code, metrics.text_x, metrics.text_y);
+    lv_obj_set_width(code, 96);
+    lv_label_set_long_mode(code, LV_LABEL_LONG_WRAP);
 }
 
 static void show_badge(void)
 {
-    lv_obj_t *screen = ui_stage(0x101216);
-    const char *name = s_badge.field[BADGE_FIELD_NAME];
-    const char *latin = s_badge.field[BADGE_FIELD_NAME_LATIN];
-    const char *title = s_badge.field[BADGE_FIELD_TITLE];
-    const char *org = s_badge.field[BADGE_FIELD_ORG];
-    const char *cred = s_badge.field[BADGE_FIELD_CREDENTIALS];
-    char brand[20];
-    ascii_upper_copy(org, brand, sizeof(brand));
-
-    if (s_page == 0) {
-        badge_photo(screen);
-        lv_obj_t *shade = lv_obj_create(screen);
-        lv_obj_set_pos(shade, 0, 188);
-        lv_obj_set_size(shade, 240, 132);
-        flat_obj(shade);
-        lv_obj_set_style_bg_color(shade, lv_color_hex(0x101216), 0);
-        lv_obj_set_style_bg_grad_color(shade, lv_color_hex(0x101216), 0);
-        lv_obj_set_style_bg_opa(shade, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_bg_grad_dir(shade, LV_GRAD_DIR_VER, 0);
-        lv_obj_set_style_bg_grad_opa(shade, 230, 0);
-
-        char accent[200];
-        if (title[0] && cred[0]) snprintf(accent, sizeof(accent), "%s // %s", title, cred);
-        else if (title[0]) snprintf(accent, sizeof(accent), "%s", title);
-        else if (cred[0]) snprintf(accent, sizeof(accent), "%s", cred);
-        else snprintf(accent, sizeof(accent), "%s", org[0] ? org : "ID");
-
-        lv_obj_t *accent_label = lv_label_create(screen);
-        lv_obj_set_style_text_font(accent_label, text_has_cjk(accent) ? ui_font() : ui_font_mono(), 0);
-        lv_obj_set_style_text_color(accent_label, lv_color_hex(0xE6B15A), 0);
-        lv_label_set_long_mode(accent_label, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(accent_label, 210);
-        lv_label_set_text(accent_label, accent);
-        lv_obj_set_pos(accent_label, 16, 198);
-
-        char hero[96];
-        ascii_upper_copy(latin, hero, sizeof(hero));
-        bool latin_hero = false;
-        for (char *p = hero; *p; p++) {
-            if (*p >= 'A' && *p <= 'Z') latin_hero = true;
-        }
-        lv_obj_t *bar = lv_obj_create(screen);
-        lv_obj_set_pos(bar, 14, 226);
-        lv_obj_set_size(bar, 4, 36);
-        flat_obj(bar);
-        lv_obj_set_style_bg_color(bar, lv_color_hex(0xE6B15A), 0);
-        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
-
-        lv_obj_t *hero_label = lv_label_create(screen);
-        lv_obj_set_style_text_font(hero_label, latin_hero ? ui_font_display() : ui_font(), 0);
-        lv_obj_set_style_text_color(hero_label, lv_color_hex(0xF7F4EE), 0);
-        lv_label_set_long_mode(hero_label, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(hero_label, 200);
-        lv_label_set_text(hero_label, latin_hero ? hero : (name[0] ? name : "PASSPORT"));
-        lv_obj_set_pos(hero_label, 24, 220);
-
-        lv_obj_t *rule = lv_obj_create(screen);
-        lv_obj_set_pos(rule, 16, 268);
-        lv_obj_set_size(rule, 150, 2);
-        flat_obj(rule);
-        lv_obj_set_style_bg_color(rule, lv_color_hex(0xF4EFE6), 0);
-        lv_obj_set_style_bg_opa(rule, LV_OPA_70, 0);
-
-        const char *sub = latin_hero ? (name[0] ? name : title) : (title[0] ? title : org);
-        lv_obj_t *sub_label = lv_label_create(screen);
-        lv_obj_set_style_text_font(sub_label, ui_font(), 0);
-        lv_obj_set_style_text_color(sub_label, lv_color_hex(0xF4EFE6), 0);
-        lv_label_set_long_mode(sub_label, LV_LABEL_LONG_CLIP);
-        lv_obj_set_width(sub_label, 160);
-        lv_label_set_text(sub_label, sub ? sub : "");
-        lv_obj_set_pos(sub_label, 16, 274);
-        badge_status(screen, brand, 1);
+    lv_obj_t *screen = ui_stage(s_page == 2 ? 0xFFFFFF : 0x1C1F24);
+    if (s_page == 2) {
+        bsp_display_backlight(100);
+        show_carrier_page(screen);
         return;
     }
-
-    drop_pixels();
-    lv_obj_t *heading = lv_label_create(screen);
-    lv_obj_set_style_text_font(heading, ui_font_mono(), 0);
-    lv_obj_set_style_text_color(heading, lv_color_hex(0xE6B15A), 0);
-    lv_label_set_text(heading, "CARRIER");
-    lv_obj_set_pos(heading, 16, 48);
-
-    lv_obj_t *cjk = lv_label_create(screen);
-    lv_obj_set_style_text_font(cjk, ui_font(), 0);
-    lv_obj_set_style_text_color(cjk, lv_color_hex(0xF4EFE6), 0);
-    lv_label_set_text(cjk, ui_tx(lang(), TX_CODE));
-    lv_obj_set_pos(cjk, 16, 70);
-
-    if (carrier_valid(s_cfg.carrier)) {
-        lv_obj_t *plate = lv_obj_create(screen);
-        lv_obj_set_pos(plate, 8, 112);
-        lv_obj_set_size(plate, 224, 140);
-        flat_obj(plate);
-        lv_obj_set_style_bg_color(plate, lv_color_hex(0xF7F4EE), 0);
-        lv_obj_set_style_bg_opa(plate, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(plate, 6, 0);
-        code39_draw(plate, s_cfg.carrier);
-        lv_obj_t *code = lv_label_create(screen);
-        lv_obj_set_style_text_font(code, ui_font_mono(), 0);
-        lv_obj_set_style_text_color(code, lv_color_hex(0xF4EFE6), 0);
-        lv_label_set_text(code, s_cfg.carrier);
-        lv_obj_align(code, LV_ALIGN_BOTTOM_MID, 0, -36);
-    } else {
-        lv_obj_t *missing = lv_label_create(screen);
-        lv_obj_set_style_text_font(missing, ui_font(), 0);
-        lv_obj_set_style_text_color(missing, lv_color_hex(0xF4EFE6), 0);
-        lv_label_set_text(missing, ui_tx(lang(), TX_NONE_YET));
-        lv_obj_center(missing);
-    }
-    badge_status(screen, brand, 2);
+    bsp_display_backlight(s_cfg.brightness);
+    show_photo_page(screen, s_page);
 }
 
 static void beep_task(void *arg)
@@ -948,7 +928,7 @@ static void show_mode(void)
 
 static void open_portal(void)
 {
-    net_bind((portal_bind_t){.cfg = &s_cfg, .badge = &s_badge});
+    net_bind((portal_bind_t){.cfg = &s_cfg, .badge = &s_badge, .pages = &s_pages});
     if (net_portal_start() == ESP_OK) {
         snprintf(s_note, sizeof(s_note), "%s\n192.168.4.1\nSSID Passport", ui_tx(lang(), TX_PORTAL_ON));
     } else {
@@ -1111,7 +1091,7 @@ static void activate(int id)
     if (id == APP_HW) { push_menu(k_hw_fn, 2, false); return; }
     if (id == APP_SETTINGS) { push_menu(k_settings, (int)(sizeof(k_settings) / sizeof(k_settings[0])), false); return; }
     if (id == ACT_BADGE_VIEW || id == ACT_BADGE_CODE) {
-        s_page = id == ACT_BADGE_CODE;
+        s_page = id == ACT_BADGE_CODE ? 2 : 0;
         s_mode = MODE_BADGE;
         show_mode();
         return;
@@ -1212,6 +1192,7 @@ static void activate(int id)
 
 static void go_back(void)
 {
+    if (s_mode == MODE_BADGE) bsp_display_backlight(s_cfg.brightness);
     if (s_demo >= 0) {
         leave_hw_item();
         return;
@@ -1245,6 +1226,7 @@ void shell_boot(void)
     store_mount();
     store_load_cfg(&s_cfg);
     store_load_badge(&s_badge);
+    store_load_pages(&s_pages);
     setenv("TZ", "CST-8", 1);
     tzset();
     ui_font_init();
@@ -1367,7 +1349,8 @@ void shell_input(bsp_btn_t btn, bsp_btn_ev_t ev)
         return;
     }
     if (s_mode == MODE_BADGE) {
-        s_page = btn == BSP_BTN_UP ? 0 : 1;
+        if (btn == BSP_BTN_UP) s_page = (s_page + 2) % 3;
+        else s_page = (s_page + 1) % 3;
         show_mode();
     } else if (s_mode == MODE_MEMO) {
         char path[40];

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "badge_pages.h"
 #include "badge_store.h"
 #include "esp_err.h"
 #include "passport_cfg.h"
@@ -7,6 +8,7 @@
 typedef struct {
     passport_cfg_t *cfg;
     badge_profile_t *badge;
+    badge_pages_t *pages;
 } portal_bind_t;
 
 void net_bind(portal_bind_t bind);

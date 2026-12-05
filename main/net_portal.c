@@ -1,5 +1,6 @@
 #include "net_portal.h"
 
+#include "badge_img.h"
 #include "demo_radio.h"
 #include "portal_page.h"
 #include "store.h"
@@ -116,7 +117,7 @@ static esp_err_t handle_root(httpd_req_t *req)
     if (!s_bind.cfg || !s_bind.badge) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "no bind");
     if (req->method == HTTP_GET) return send_html(req);
     char *body = NULL;
-    esp_err_t err = read_body(req, &body, 2048);
+    esp_err_t err = read_body(req, &body, 4096);
     if (err != ESP_OK) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "body");
     badge_profile_t *badge = s_bind.badge;
     char tmp[96];
@@ -160,6 +161,15 @@ static esp_err_t handle_root(httpd_req_t *req)
         }
     }
     free(body);
+    if (s_bind.pages) {
+        static const char *keys[] = {"p1b", "p1n", "p1o", "p1r", "p2b", "p2n", "p2o", "p2r"};
+        for (int i = 0; i < 8; i++) {
+            tmp[0] = '\0';
+            field_copy(body, keys[i], tmp, sizeof(tmp));
+            badge_pages_set(s_bind.pages, i / 4, i % 4, tmp, strlen(tmp));
+        }
+        store_save_pages(s_bind.pages);
+    }
     persist();
     return send_html(req);
 }
@@ -212,6 +222,46 @@ static esp_err_t write_image_bounds(httpd_req_t *req, const char *path, int max_
     }
     free(body);
     if (!ok) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "format");
+    httpd_resp_sendstr(req, "ok");
+    return ESP_OK;
+}
+
+static esp_err_t read_exact(httpd_req_t *req, uint8_t *dst, size_t len)
+{
+    size_t got = 0;
+    while (got < len) {
+        int n = httpd_req_recv(req, (char *)dst + got, len - got);
+        if (n <= 0) return ESP_FAIL;
+        got += (size_t)n;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t handle_badgeimg(httpd_req_t *req)
+{
+    int slot = 0;
+    char query[24];
+    uint8_t hdr[BADGE_IMG_HDR];
+    uint8_t buf[1024];
+    size_t left;
+    if (httpd_req_get_url_query_len(req) > 0 &&
+        httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+        char value[8];
+        if (httpd_query_key_value(query, "i", value, sizeof(value)) == ESP_OK) slot = atoi(value);
+    }
+    if (req->content_len != BADGE_IMG_BYTES) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "image");
+    if (read_exact(req, hdr, sizeof(hdr)) != ESP_OK || badge_img_begin(slot, hdr) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "image");
+    }
+    left = BADGE_IMG_PIXELS;
+    while (left > 0) {
+        size_t chunk = left > sizeof(buf) ? sizeof(buf) : left;
+        if (read_exact(req, buf, chunk) != ESP_OK || badge_img_write(buf, chunk) != ESP_OK) {
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "write");
+        }
+        left -= chunk;
+    }
+    if (badge_img_commit() != ESP_OK) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "write");
     httpd_resp_sendstr(req, "ok");
     return ESP_OK;
 }
@@ -301,6 +351,8 @@ static esp_err_t portal_start_unlocked(void)
     httpd_register_uri_handler(s_http, &post);
     httpd_register_uri_handler(s_http, &avatar);
     httpd_register_uri_handler(s_http, &photo);
+    httpd_uri_t badgeimg = {.uri = "/badgeimg", .method = HTTP_POST, .handler = handle_badgeimg};
+    httpd_register_uri_handler(s_http, &badgeimg);
     s_up = true;
     ESP_LOGI(TAG, "hotspot Passport at 192.168.4.1");
     return ESP_OK;

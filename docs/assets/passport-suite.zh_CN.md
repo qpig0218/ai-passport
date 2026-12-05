@@ -27,7 +27,8 @@ idf.py -p /dev/cu.usbmodemXXXX build flash monitor
 | nvs | `0x9000` | 24 KB | 设置、识别证文本、Tesla 私钥 |
 | phy_init | `0xF000` | 4 KB | PHY |
 | factory | `0x10000` | 3 MB | 应用程序 |
-| storage | `0x310000` | 约 5.0 MB | 便条、照片、头像、ICS 缓存 |
+| badgeimg | `0x310000` | 320 KB | 两张 240x320 RGB565 识别证底图，槽位 `0x310000` 与 `0x336000` |
+| storage | `0x360000` | 约 4.6 MB | 便条、照片、ICS 缓存 |
 
 ## 应用
 
@@ -51,7 +52,7 @@ idf.py -p /dev/cu.usbmodemXXXX build flash monitor
 
 菜单和中文正文用 Noto Sans CJK TC Bold 22 px（4 bpp），行高收到 26 px，一屏仍能放下六行。小状态字用 Share Tech Mono 16 px。识别证上的大号英文姓名用 Bebas Neue 44 px。三套都是 SIL Open Font License 1.1，许可文本在 `assets/fonts/`。完整字库文件不入库。`tools/gen_ui_fonts.py` 用来重建点阵。
 
-中文覆盖是点阵子集，不是运行时 TTF。内容是 `main/` 里的全部非 ASCII，加上 [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords) 2018 年台湾词表（`content/2018/zh_tw/zh_tw_50k.txt`）里最常见的 2600 个汉字，以及 U+3000–U+303F 和 U+FF01–U+FF5E。子集以外的姓名或职称会显示成缺字方框。完整中文字库或带字形缓存的 `tiny_ttf` 放不进剩余 RAM 和 3 MB 应用分区。主标题用拉丁字母，因为 Bebas Neue 没有汉字。英文姓名为空时，中文姓名改用 22 px 字体显示。
+中文覆盖是点阵子集，不是运行时 TTF。内容是 `main/` 里的全部非 ASCII，加上 [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords) 2018 年台湾词表（`content/2018/zh_tw/zh_tw_50k.txt`）里最常见的 2600 个汉字，以及 U+3000–U+303F 和 U+FF01–U+FF5E。子集以外的姓名或职称会显示成缺字方框。完整中文字库或带字形缓存的 `tiny_ttf` 放不进剩余 RAM 和 3 MB 应用分区。主标题用拉丁字母，因为 Bebas Neue 没有汉字。英文姓名为空时，中文姓名改用 22 px 字体显示。识别证上约 46 px 的中文姓名和分隔线由 `tools/make_badge_image.py` 或热点网页烤进 `badgeimg`，固件只在上面画电量和页码。槽位是空的时候，才用 22 px 中文和 44 px 英文字现场绘制。手机改了文字之后，要再上传一次该页照片才会出现在画面上。
 
 ## 农历数据
 
@@ -59,4 +60,4 @@ idf.py -p /dev/cu.usbmodemXXXX build flash monitor
 
 ## 内存
 
-同一时间只打开一个重界面。录音按 512 采样分块，不把整段放进 RAM。照片和头像各用一块 RGB565，离开界面即释放。Wi-Fi 与 NimBLE 进入时启动、退出时停止。ESP-IDF 6.1.1 的 `idf.py size`：Flash 代码 `.text` 1,482,370 字节，`.rodata` 1,093,008 字节，镜像合计 2,704,409 字节。DRAM 占用 153,663 / 321,296 字节（47.83%），剩余 167,633。应用 2,704,560 字节，位于 3 MB 的 factory 分区内，约剩 441 KB。中文点阵是 Flash 的主要增量。无 PSRAM，内部 RAM 仍是上限。
+同一时间只打开一个重界面。录音按 512 采样分块，不把整段放进 RAM。照片和头像各用一块 RGB565，离开界面即释放。Wi-Fi 与 NimBLE 进入时启动、退出时停止。识别证底图从 `badgeimg` 映射显示，不把 240x320 帧复制进 RAM。ESP-IDF 6.1.1 的 `idf.py size`：Flash 代码 `.text` 1,484,110 字节，`.rodata` 1,098,728 字节，镜像合计 2,711,877 字节。DRAM 占用 154,087 / 321,296 字节（47.96%），剩余 167,209。应用 2,712,032 字节，位于 3 MB 的 factory 分区内，约剩 434 KB。无 PSRAM，内部 RAM 仍是上限。

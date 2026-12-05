@@ -12,6 +12,9 @@ idf_component_register(
          "voice_io.c"
          "tesla_device.c"
          "badge_store.c"
+         "badge_pages.c"
+         "badge_img.c"
+         "code39_layout.c"
          "utf8_util.c"
          "carrier.c"
          "lunar.c"
@@ -35,7 +38,7 @@ idf_component_register(
          "demo_ble.c"
          "demo_low_power.c"
     INCLUDE_DIRS "."
-    REQUIRES bsp bt esp_event esp_hw_support esp_netif esp_timer esp_wifi nvs_flash
+    REQUIRES bsp bt esp_event esp_hw_support esp_netif esp_partition esp_timer esp_wifi nvs_flash
              esp_http_server esp_http_client fatfs wear_levelling passport_portal mbedtls
 )
 

@@ -15,7 +15,22 @@ idf.py set-target esp32c3
 idf.py -p /dev/cu.usbmodemXXXX build flash monitor
 ```
 
-把 `XXXX` 換成 `ls /dev/cu.usb*` 看到的連接埠。這條命令會寫入 bootloader、分區表和應用程式，不會做全片抹除。從 `0x0` 燒錄合併映像可能清掉 NVS；要保留設定時用上面的分段 `idf.py flash`。`storage` 分區在第一次開機且是空的時會格式化。
+把 `XXXX` 換成 `ls /dev/cu.usb*` 看到的連接埠。這條命令會寫入 bootloader、分區表和應用程式，不會做全片抹除。從 `0x0` 燒錄合併映像可能清掉 NVS；要保留設定時用上面的分段 `idf.py flash`。識別證底圖改放在 `badgeimg`（`0x310000` 與 `0x336000`）之後，`storage` 會在下一次開機重新格式化，便條、相簿和行事曆快取會清空。
+
+用一張照片產生兩個槽並寫入（不要把私人照片放進版本庫）：
+
+```bash
+python3 tools/make_badge_image.py photo.jpg --style A --slot 0 -o slot0.bin \
+  --font-cjk /path/NotoSansCJKtc-Black.otf \
+  --font-display ~/fonts/BebasNeue-Regular.ttf \
+  --font-mono ~/fonts/ShareTechMono-Regular.ttf
+python3 tools/make_badge_image.py photo.jpg --style B --slot 1 -o slot1.bin \
+  --font-cjk /path/NotoSansCJKtc-Black.otf \
+  --font-display ~/fonts/BebasNeue-Regular.ttf \
+  --font-mono ~/fonts/ShareTechMono-Regular.ttf
+esptool.py --chip esp32c3 -p /dev/cu.usbmodemXXXX write_flash \
+  0x310000 slot0.bin 0x336000 slot1.bin
+```
 
 更完整的應用說明、分區表、農曆資料來源與尚未上機驗證的項目見 [docs/assets/passport-suite.md](docs/assets/passport-suite.md)。
 

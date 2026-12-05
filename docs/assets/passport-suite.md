@@ -39,7 +39,8 @@ partition is formatted on first boot when empty.
 | nvs | `0x9000` | 24 KB | settings, badge text, Tesla private key |
 | phy_init | `0xF000` | 4 KB | PHY |
 | factory | `0x10000` | 3 MB | application |
-| storage | `0x310000` | about 5.0 MB | memos, photos, avatar, ICS cache |
+| badgeimg | `0x310000` | 320 KB | two 240x320 RGB565 badge frames, slots at `0x310000` and `0x336000` |
+| storage | `0x360000` | about 4.6 MB | memos, photos, ICS cache |
 
 ## Apps
 
@@ -78,8 +79,16 @@ day officers, not a commercial almanac. Sample checks: 2024-02-10 is lunar
 Only one heavy screen is active. Voice uses a 512-sample chunk instead of a
 multi-second RAM buffer. Photos and the avatar are one RGB565 buffer freed
 when the screen closes. Wi-Fi and NimBLE are started on entry and stopped on
-exit. The ESP-IDF 6.1.1 `idf.py size` report for this firmware is: flash code
-`.text` 1,482,370 bytes, flash data `.rodata` 1,093,008 bytes, total image
-2,704,409 bytes. DRAM uses 153,663 bytes (47.83%) of 321,296, leaving 167,633.
-The application binary is 2,704,560 bytes inside the 3 MB factory partition
-(about 441 KB free). The CJK bitmap is the largest flash consumer.
+exit. Static badge captions are baked into the `badgeimg` frames by
+`tools/make_badge_image.py` or the hotspot page. The firmware maps that flash
+and draws only the battery readout and the page pill on top, because a 46 px
+CJK face for arbitrary edited names does not fit in the remaining application
+partition. When a slot is empty, the same strings are drawn with the 22 px
+CJK face and the 44 px display face. String edits from the phone are stored
+in NVS immediately and appear in the picture the next time that page's photo
+is uploaded. `storage` is reformatted the first boot after this partition
+move, which clears memos, album photos, and the cached calendar.
+`idf.py size` for this firmware: flash code `.text` 1,484,110 bytes, flash
+data `.rodata` 1,098,728 bytes, total image 2,711,877 bytes. DRAM uses
+154,087 bytes (47.96%) of 321,296, leaving 167,209. The application binary
+is 2,712,032 bytes, leaving about 434 KB in the 3 MB factory partition.

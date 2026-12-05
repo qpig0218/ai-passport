@@ -103,6 +103,29 @@ esp_err_t store_load_badge(badge_profile_t *profile)
     return ESP_OK;
 }
 
+esp_err_t store_load_pages(badge_pages_t *pages)
+{
+    uint8_t raw[sizeof(*pages) + 4];
+    esp_err_t err = blob_load("pcfg", "pages", raw, sizeof(raw));
+    if (err != ESP_OK || raw[0] != 'B' || raw[1] != 'P' || raw[2] != 'G' || raw[3] != '1') {
+        badge_pages_defaults(pages);
+        return err == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : err;
+    }
+    memcpy(pages, raw + 4, sizeof(*pages));
+    return ESP_OK;
+}
+
+esp_err_t store_save_pages(const badge_pages_t *pages)
+{
+    uint8_t raw[sizeof(*pages) + 4];
+    raw[0] = 'B';
+    raw[1] = 'P';
+    raw[2] = 'G';
+    raw[3] = '1';
+    memcpy(raw + 4, pages, sizeof(*pages));
+    return blob_save("pcfg", "pages", raw, sizeof(raw));
+}
+
 esp_err_t store_save_badge(const badge_profile_t *profile)
 {
     uint8_t raw[512];
