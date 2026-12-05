@@ -69,7 +69,10 @@ int main(void)
     assert(!tesla_vin_ok("5YJ3E1EA7KF00000I"));
     assert(!tesla_vin_ok("5YJ3E1EA7KF00000O"));
     assert(!tesla_vin_ok("5YJ3E1EA7KF00000Q"));
-    assert(!tesla_vin_ok("SHORT"));
+    char short_vin[TESLA_VIN_LEN];
+    memset(short_vin, '1', sizeof(short_vin));
+    short_vin[5] = '\0';
+    assert(!tesla_vin_ok(short_vin));
     assert(tesla_vin_cycle('0', -1) == 'Z');
     assert(tesla_vin_cycle('Z', 1) == '0');
     assert(tesla_vin_cycle('1', 1) == '2');
@@ -124,7 +127,9 @@ int main(void)
     assert(contains(buf.data, buf.len, pubkey, TESLA_PUBKEY_LEN));
     assert(buf.data[buf.len - 2] == 0x18);
     assert(buf.data[buf.len - 1] == TESLA_SIG_PRESENT_KEY);
-    assert(!tesla_build_add_key_request(&buf, routing, TESLA_ROLE_OWNER, TESLA_FORM_CLOUD_KEY));
+    uint8_t bad_pub[TESLA_PUBKEY_LEN];
+    memset(bad_pub, 0x22, sizeof(bad_pub));
+    assert(!tesla_build_add_key_request(&buf, bad_pub, TESLA_ROLE_OWNER, TESLA_FORM_CLOUD_KEY));
 
     assert(tesla_build_session_request(&buf, TESLA_DOMAIN_VEHICLE_SECURITY, routing, pubkey, uuid));
     assert(tesla_parse_routable(buf.data, buf.len, &view));

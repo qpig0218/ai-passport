@@ -6,6 +6,7 @@ bool tesla_vin_ok(const char vin[TESLA_VIN_LEN])
 {
     if (vin == NULL) return false;
     for (int i = 0; i < TESLA_VIN_LEN; i++) {
+        if (vin[i] == '\0') return false;
         bool found = false;
         for (const char *p = k_charset; *p != '\0'; p++) {
             if (*p == vin[i]) {
