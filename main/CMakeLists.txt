@@ -18,6 +18,7 @@ idf_component_register(
          "pitch.c"
          "pomo.c"
          "snake.c"
+         "idle_gate.c"
          "ics_parse.c"
          "tesla_proto.c"
          "tesla_vin.c"

@@ -4,10 +4,11 @@
 #include "badge_store.h"
 #include "bsp_audio.h"
 #include "bsp_battery.h"
+#include "bsp_button.h"
 #include "bsp_display.h"
 #include "carrier.h"
-#include "demo.h"
 #include "ics_parse.h"
+#include "idle_gate.h"
 #include "lunar.h"
 #include "menu_model.h"
 #include "net_portal.h"
@@ -24,6 +25,8 @@
 
 #include "esp_idf_version.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -65,11 +68,19 @@ static char s_note[320];
 static pomo_t s_pomo;
 static snake_t s_snake;
 static lv_timer_t *s_timer;
+static lv_timer_t *s_idle_consumer;
 static SemaphoreHandle_t s_mu;
 static esp_timer_handle_t s_idle;
+static idle_gate_t s_gate;
 static volatile bool s_idle_due;
 static volatile bool s_sleep_due;
 static int64_t s_active_us;
+static int64_t s_pomo_us;
+static int s_hw_color;
+static int s_hw_bl;
+static int s_hw_choice;
+static volatile int s_hw_scan;
+static char s_hw_report[160];
 static void *s_pixels;
 
 static const menu_item_t k_home[] = {
@@ -215,16 +226,6 @@ static const menu_item_t k_settings[] = {
     {ACT_SET_HW, MENU_KIND_ACTION, 1, 0, 0, 1},
 };
 
-static const demo_entry_t k_demos[] = {
-    {"Display", demo_display_enter, demo_display_exit, demo_display_key, NULL, NULL},
-    {"Button", demo_button_enter, demo_button_exit, demo_button_key, NULL, NULL},
-    {"Audio", demo_audio_enter, demo_audio_exit, demo_audio_key, demo_audio_start, demo_audio_stop},
-    {"Battery", demo_battery_enter, demo_battery_exit, demo_battery_key, NULL, NULL},
-    {"Wi-Fi", demo_wifi_enter, demo_wifi_exit, demo_wifi_key, demo_wifi_start, demo_wifi_stop},
-    {"BLE", demo_ble_enter, demo_ble_exit, demo_ble_key, demo_ble_start, demo_ble_stop},
-    {"Low Power", demo_low_power_enter, demo_low_power_exit, demo_low_power_key, demo_low_power_start, demo_low_power_stop},
-};
-
 static int lang(void) { return s_cfg.lang; }
 
 static void drop_pixels(void)
@@ -255,22 +256,21 @@ static void arm_idle(void)
     s_active_us = esp_timer_get_time();
     s_idle_due = false;
     s_sleep_due = false;
+    idle_gate_arm(&s_gate, s_cfg.idle_sec, s_cfg.sleep_sec);
     if (s_idle) esp_timer_stop(s_idle);
-    uint32_t sec = s_cfg.idle_sec ? s_cfg.idle_sec : s_cfg.sleep_sec;
-    if (sec == 0 || !s_idle) return;
-    esp_timer_start_once(s_idle, (uint64_t)sec * 1000000ULL);
+    if (s_gate.rearm_sec && s_idle) {
+        esp_timer_start_once(s_idle, (uint64_t)s_gate.rearm_sec * 1000000ULL);
+    }
 }
 
 static void idle_timer_cb(void *arg)
 {
     (void)arg;
-    if (s_cfg.idle_sec == 0) s_sleep_due = s_cfg.sleep_sec > 0;
-    else s_idle_due = true;
-    if (s_idle_due && s_cfg.sleep_sec > s_cfg.idle_sec && s_idle) {
-        esp_timer_start_once(s_idle, (uint64_t)(s_cfg.sleep_sec - s_cfg.idle_sec) * 1000000ULL);
-        s_sleep_due = false;
-    } else if (s_idle_due && s_cfg.sleep_sec > 0 && s_cfg.sleep_sec <= s_cfg.idle_sec) {
-        s_sleep_due = true;
+    idle_gate_on_fire(&s_gate, s_cfg.idle_sec, s_cfg.sleep_sec);
+    if (s_gate.idle_due) s_idle_due = true;
+    if (s_gate.sleep_due) s_sleep_due = true;
+    if (s_gate.rearm_sec && s_idle) {
+        esp_timer_start_once(s_idle, (uint64_t)s_gate.rearm_sec * 1000000ULL);
     }
 }
 
@@ -283,6 +283,7 @@ static bool busy(void)
 
 static void show_menu(void);
 static void show_mode(void);
+static void show_hw(void);
 
 static void push_menu(const menu_item_t *items, int count, bool home)
 {
@@ -329,10 +330,29 @@ static const char *value_text(const menu_item_t *item, char *tmp, size_t cap)
     return "";
 }
 
+static void apply_home_visibility(void)
+{
+    if (s_depth != 0) return;
+    menu_state_t *st = &s_stack[0];
+    for (int i = 0; i < st->count; i++) {
+        st->items[i].visible = cfg_app_enabled(&s_cfg, st->items[i].id);
+    }
+    if (st->cursor < 0 || st->cursor >= st->count || !st->items[st->cursor].visible) {
+        st->cursor = 0;
+        for (int i = 0; i < st->count; i++) {
+            if (st->items[i].visible) {
+                st->cursor = i;
+                break;
+            }
+        }
+    }
+}
+
 static void show_menu(void)
 {
     kill_timer();
     drop_pixels();
+    apply_home_visibility();
     menu_state_t *st = &s_stack[s_depth];
     char rows[MENU_MAX_ITEMS][72];
     int shown = 0;
@@ -516,33 +536,55 @@ static void fill_today(char *out, size_t cap)
     else snprintf(out + n, cap - (size_t)n, "%02d:%02d %s", events[next].hour, events[next].minute, events[next].summary);
 }
 
-static void tick_cb(lv_timer_t *timer)
+static void idle_consume_cb(lv_timer_t *timer)
 {
     (void)timer;
     if (s_mu) xSemaphoreTake(s_mu, portMAX_DELAY);
     if (s_idle_due && s_mode == MODE_MENU && s_depth == 0 && !busy()) {
         s_idle_due = false;
+        s_gate.idle_due = 0;
         s_mode = MODE_IDLE;
         show_mode();
     } else if (s_sleep_due && !busy() && (s_mode == MODE_IDLE || (s_mode == MODE_MENU && s_depth == 0))) {
         s_sleep_due = false;
+        s_gate.sleep_due = 0;
         if (s_mu) xSemaphoreGive(s_mu);
         power_deep_sleep_now(true);
         return;
     }
-    if (s_mode == MODE_POMO) {
-        int phase = s_pomo.phase;
-        if (pomo_tick(&s_pomo, s_cfg.pomo_work, s_cfg.pomo_break, s_cfg.pomo_long, s_cfg.pomo_cycles) &&
-            phase != s_pomo.phase) {
-            xTaskCreate(beep_task, "beep", 3072, NULL, 4, NULL);
+    if (s_mu) xSemaphoreGive(s_mu);
+}
+
+static void tick_cb(lv_timer_t *timer)
+{
+    (void)timer;
+    if (s_mu) xSemaphoreTake(s_mu, portMAX_DELAY);
+    if (s_mode == MODE_POMO && s_pomo.running) {
+        int64_t now = esp_timer_get_time();
+        int steps = (int)((now - s_pomo_us) / 1000000LL);
+        if (steps > 0) {
+            if (steps > 3) steps = 3;
+            s_pomo_us += (int64_t)steps * 1000000LL;
+            int beep = 0;
+            for (int i = 0; i < steps; i++) {
+                int phase = s_pomo.phase;
+                if (pomo_tick(&s_pomo, s_cfg.pomo_work, s_cfg.pomo_break, s_cfg.pomo_long, s_cfg.pomo_cycles) &&
+                    phase != s_pomo.phase) {
+                    beep = 1;
+                }
+            }
+            if (beep) xTaskCreate(beep_task, "beep", 3072, NULL, 4, NULL);
+            show_mode();
         }
-        show_mode();
     } else if (s_mode == MODE_GAME && s_snake.alive) {
         snake_step(&s_snake);
         if (!s_snake.alive && s_snake.score > s_cfg.game_best) {
             s_cfg.game_best = (uint16_t)s_snake.score;
             store_save_cfg(&s_cfg);
         }
+        show_mode();
+    } else if (s_mode == MODE_HW && (s_demo == 1 || s_demo == 3 || s_hw_scan == 2)) {
+        if (s_hw_scan == 2) s_hw_scan = 3;
         show_mode();
     } else if (s_mode == MODE_IDLE || s_mode == MODE_MEMO || badge_ble_up()) {
         if (badge_ble_take_dirty()) {
@@ -564,6 +606,10 @@ static void show_mode(void)
 {
     kill_timer();
     int l = lang();
+    if (s_mode == MODE_HW) {
+        show_hw();
+        return;
+    }
     if (s_mode == MODE_BADGE) {
         show_badge();
         return;
@@ -629,10 +675,29 @@ static void show_mode(void)
         return;
     }
     if (s_mode == MODE_GAME) {
-        snprintf(s_note, sizeof(s_note), "%s %d\n%s %u\n%s",
-                 ui_tx(l, TX_SCORE), s_snake.score, ui_tx(l, TX_BEST), s_cfg.game_best,
-                 s_snake.alive ? "" : ui_tx(l, TX_GAME_OVER));
-        ui_note(ui_tx(l, TX_GAME), s_note, ui_tx(l, TX_BACK_HINT));
+        lv_obj_t *body = ui_open(ui_tx(l, TX_GAME), ui_tx(l, TX_BACK_HINT));
+        for (int y = 0; y < SNAKE_H; y++) {
+            for (int x = 0; x < SNAKE_W; x++) {
+                lv_obj_t *cell = lv_obj_create(body);
+                lv_obj_set_size(cell, 10, 10);
+                lv_obj_set_pos(cell, x * 12, y * 11);
+                lv_obj_set_style_border_width(cell, 0, 0);
+                lv_obj_set_style_radius(cell, 1, 0);
+                lv_obj_set_style_pad_all(cell, 0, 0);
+                lv_obj_remove_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
+                uint32_t color = 0xE4DCCE;
+                if (x == s_snake.food_x && y == s_snake.food_y) color = 0xC4552A;
+                for (int i = 0; i < s_snake.len; i++) {
+                    if (s_snake.x[i] == x && s_snake.y[i] == y) color = i == 0 ? 0x143D2E : 0x2F6B4F;
+                }
+                lv_obj_set_style_bg_color(cell, lv_color_hex(color), 0);
+            }
+        }
+        lv_obj_t *score = lv_label_create(body);
+        lv_obj_set_style_text_font(score, ui_font(), 0);
+        lv_label_set_text_fmt(score, "%s %d  %s %u%s", ui_tx(l, TX_SCORE), s_snake.score, ui_tx(l, TX_BEST),
+                              s_cfg.game_best, s_snake.alive ? "" : ui_tx(l, TX_GAME_OVER));
+        lv_obj_align(score, LV_ALIGN_BOTTOM_LEFT, 0, 0);
         ensure_timer();
         return;
     }
@@ -701,32 +766,116 @@ static void run_command(int cmd)
     show_note_text(ui_tx(lang(), TX_TESLA));
 }
 
+static void hw_scan_task(void *arg)
+{
+    (void)arg;
+    char text[160];
+    text[0] = '\0';
+    net_scan_report(text, sizeof(text));
+    memcpy(s_hw_report, text, sizeof(s_hw_report) - 1);
+    s_hw_report[sizeof(s_hw_report) - 1] = '\0';
+    s_hw_scan = 2;
+    vTaskDelete(NULL);
+}
+
+static void show_hw(void)
+{
+    int l = lang();
+    static const int titles[] = {TX_DISPLAY, TX_BUTTONS, TX_AUDIO, TX_BATTERY, TX_WIFI_DEMO, TX_BLE, TX_LOW_POWER};
+    const char *title = (s_demo >= 0 && s_demo < 7) ? ui_tx(l, titles[s_demo]) : ui_tx(l, TX_HW);
+    if (s_demo == 0) {
+        static const uint32_t colors[] = {0xC4552A, 0x2F6B4F, 0x1D4E89, 0xF4EFE4, 0x1C1A17};
+        static const char *names[] = {"RED", "GREEN", "BLUE", "WHITE", "BLACK"};
+        static const int levels[] = {100, 50, 10};
+        lv_obj_t *body = ui_open(title, ui_tx(l, TX_BACK_HINT));
+        lv_obj_set_style_bg_color(body, lv_color_hex(colors[s_hw_color % 5]), 0);
+        lv_obj_t *label = lv_label_create(body);
+        lv_obj_set_style_text_font(label, ui_font(), 0);
+        lv_obj_set_style_text_color(label, s_hw_color == 3 ? lv_color_hex(0x1C1A17) : lv_color_white(), 0);
+        lv_label_set_text_fmt(label, "%s\n%d%%", names[s_hw_color % 5], levels[s_hw_bl % 3]);
+        lv_obj_center(label);
+        return;
+    }
+    if (s_demo == 1) {
+        int mv = bsp_button_read_mv();
+        snprintf(s_note, sizeof(s_note), "%d mV\n%s", mv, s_hw_report);
+        ui_note(title, s_note, ui_tx(l, TX_BACK_HINT));
+        ensure_timer();
+        return;
+    }
+    if (s_demo == 2) {
+        ui_note(title, "OK", ui_tx(l, TX_BACK_HINT));
+        return;
+    }
+    if (s_demo == 3) {
+        snprintf(s_note, sizeof(s_note), "%d%%\n%d mV", bsp_battery_soc(), bsp_battery_mv());
+        ui_note(title, s_note, ui_tx(l, TX_BACK_HINT));
+        ensure_timer();
+        return;
+    }
+    if (s_demo == 4) {
+        snprintf(s_note, sizeof(s_note), "%s", s_hw_scan == 1 ? "..." : (s_hw_report[0] ? s_hw_report : "OK"));
+        ui_note(title, s_note, ui_tx(l, TX_BACK_HINT));
+        ensure_timer();
+        return;
+    }
+    if (s_demo == 5) {
+        ui_note(title, "AI-Passport", ui_tx(l, TX_BACK_HINT));
+        return;
+    }
+    snprintf(s_note, sizeof(s_note), "%s\n%s", s_hw_choice ? "DEEP" : "LIGHT", s_hw_report);
+    ui_note(title, s_note, ui_tx(l, TX_BACK_HINT));
+}
+
 static void enter_hw_item(int index)
 {
-    if (index < 0 || index >= (int)(sizeof(k_demos) / sizeof(k_demos[0]))) return;
+    if (index < 0 || index > 6) return;
     badge_ble_stop();
     net_portal_stop();
-    if (index == 2) bsp_audio_init();
-    ui_close();
-    k_demos[index].enter();
     s_demo = index;
     s_mode = MODE_HW;
-    bsp_lvgl_unlock();
-    if (k_demos[index].start) k_demos[index].start();
-    bsp_lvgl_lock(1000);
+    s_hw_color = 0;
+    s_hw_bl = 0;
+    s_hw_choice = 0;
+    s_hw_scan = 0;
+    s_hw_report[0] = '\0';
+    if (index == 0) bsp_display_backlight(100);
+    if (index == 2) bsp_audio_init();
+    if (index == 5) {
+        badge_ble_set_carrier(s_cfg.carrier);
+        badge_ble_start(&s_badge);
+    }
+    show_mode();
 }
 
 static void leave_hw_item(void)
 {
     if (s_demo < 0) return;
-    const demo_entry_t *demo = &k_demos[s_demo];
-    bsp_lvgl_unlock();
-    if (demo->stop) demo->stop();
-    bsp_lvgl_lock(1000);
-    demo->exit();
+    if (s_demo == 0) bsp_display_backlight(s_cfg.brightness);
+    if (s_demo == 5) badge_ble_stop();
     s_demo = -1;
+    s_hw_scan = 0;
     s_mode = MODE_MENU;
     show_menu();
+}
+
+static void run_light_sleep(void)
+{
+    if (s_mu) xSemaphoreGive(s_mu);
+    bsp_lvgl_unlock();
+    int64_t before = esp_timer_get_time();
+    esp_err_t err = esp_sleep_enable_timer_wakeup(2ULL * 1000000ULL);
+    if (err == ESP_OK) err = bsp_audio_sleep();
+    if (err == ESP_OK) bsp_display_backlight(0);
+    if (err == ESP_OK) err = esp_light_sleep_start();
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+    bsp_audio_wake();
+    bsp_display_backlight(s_cfg.brightness);
+    int64_t slept_ms = (esp_timer_get_time() - before) / 1000;
+    if (err == ESP_OK) snprintf(s_hw_report, sizeof(s_hw_report), "light %lld ms", (long long)slept_ms);
+    else snprintf(s_hw_report, sizeof(s_hw_report), "fail");
+    if (!bsp_lvgl_lock(1000)) esp_restart();
+    if (s_mu) xSemaphoreTake(s_mu, portMAX_DELAY);
 }
 
 static void activate(int id)
@@ -786,6 +935,7 @@ static void activate(int id)
     }
     if (id == ACT_POMO_RUN) {
         pomo_start(&s_pomo, s_cfg.pomo_work);
+        s_pomo_us = esp_timer_get_time();
         s_mode = MODE_POMO;
         show_mode();
         return;
@@ -895,6 +1045,7 @@ void shell_boot(void)
     if (bsp_lvgl_lock(1000)) {
         s_depth = -1;
         push_menu(k_home, (int)(sizeof(k_home) / sizeof(k_home[0])), true);
+        if (!s_idle_consumer) s_idle_consumer = lv_timer_create(idle_consume_cb, 500, NULL);
         bsp_lvgl_unlock();
     }
     arm_idle();
@@ -908,8 +1059,47 @@ void shell_input(bsp_btn_t btn, bsp_btn_ev_t ev)
     if (s_mu) xSemaphoreTake(s_mu, portMAX_DELAY);
     arm_idle();
     if (s_demo >= 0) {
-        if (ev == BSP_BTN_LONG && btn == BSP_BTN_OK) leave_hw_item();
-        else k_demos[s_demo].key(btn, ev);
+        if (ev == BSP_BTN_LONG && btn == BSP_BTN_OK) {
+            leave_hw_item();
+        } else if (ev == BSP_BTN_CLICK && s_demo == 0) {
+            if (btn == BSP_BTN_OK) s_hw_color = (s_hw_color + 1) % 5;
+            else {
+                s_hw_bl = (s_hw_bl + (btn == BSP_BTN_UP ? 2 : 1)) % 3;
+                static const int levels[] = {100, 50, 10};
+                bsp_display_backlight(levels[s_hw_bl]);
+            }
+            show_mode();
+        } else if (s_demo == 1) {
+            const char *name = btn == BSP_BTN_UP ? "UP" : btn == BSP_BTN_DOWN ? "DOWN" : "OK";
+            const char *kind = ev == BSP_BTN_LONG ? "LONG" : "CLICK";
+            char line[24];
+            snprintf(line, sizeof(line), "%s %s\n", name, kind);
+            size_t used = strlen(s_hw_report);
+            if (used + strlen(line) >= sizeof(s_hw_report)) {
+                if (used > 16) {
+                    memmove(s_hw_report, s_hw_report + 16, used - 15);
+                    s_hw_report[used - 15] = '\0';
+                } else {
+                    s_hw_report[0] = '\0';
+                }
+            }
+            strncat(s_hw_report, line, sizeof(s_hw_report) - strlen(s_hw_report) - 1);
+            show_mode();
+        } else if (ev == BSP_BTN_CLICK && s_demo == 2 && btn == BSP_BTN_OK) {
+            xTaskCreate(beep_task, "beep", 3072, NULL, 4, NULL);
+        } else if (ev == BSP_BTN_CLICK && s_demo == 4 && btn == BSP_BTN_OK && s_hw_scan != 1) {
+            s_hw_scan = 1;
+            s_hw_report[0] = '\0';
+            xTaskCreate(hw_scan_task, "hwscan", 4096, NULL, 4, NULL);
+            show_mode();
+        } else if (ev == BSP_BTN_CLICK && s_demo == 6) {
+            if (btn == BSP_BTN_UP || btn == BSP_BTN_DOWN) s_hw_choice = !s_hw_choice;
+            if (btn == BSP_BTN_OK && s_hw_choice == 0) run_light_sleep();
+            if (btn == BSP_BTN_OK && s_hw_choice == 1) {
+                if (power_deep_sleep_now(true) != ESP_OK) snprintf(s_hw_report, sizeof(s_hw_report), "held");
+            }
+            show_mode();
+        }
         bsp_lvgl_unlock();
         if (s_mu) xSemaphoreGive(s_mu);
         return;
@@ -978,6 +1168,7 @@ void shell_input(bsp_btn_t btn, bsp_btn_ev_t ev)
         show_mode();
     } else if (s_mode == MODE_POMO && btn == BSP_BTN_OK) {
         pomo_toggle(&s_pomo);
+        if (s_pomo.running) s_pomo_us = esp_timer_get_time();
         show_mode();
     } else if (s_mode == MODE_ALBUM) {
         if (btn == BSP_BTN_UP && s_photo > 0) s_photo--;

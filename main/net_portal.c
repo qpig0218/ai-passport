@@ -9,7 +9,9 @@
 #include "esp_log.h"
 #include "esp_sntp.h"
 #include "esp_wifi.h"
+#include "esp_wifi_default.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs.h"
 
@@ -24,6 +26,18 @@ static httpd_handle_t s_http;
 static bool s_wifi;
 static bool s_up;
 static esp_netif_t *s_netif;
+static SemaphoreHandle_t s_radio_mu;
+
+static void radio_lock(void)
+{
+    if (!s_radio_mu) s_radio_mu = xSemaphoreCreateMutex();
+    if (s_radio_mu) xSemaphoreTake(s_radio_mu, portMAX_DELAY);
+}
+
+static void radio_unlock(void)
+{
+    if (s_radio_mu) xSemaphoreGive(s_radio_mu);
+}
 
 void net_bind(portal_bind_t bind) { s_bind = bind; }
 bool net_portal_up(void) { return s_up; }
@@ -152,13 +166,14 @@ static esp_err_t handle_root(httpd_req_t *req)
 
 static esp_err_t write_image(httpd_req_t *req, const char *path, int expect_w, int expect_h)
 {
-    char *body = NULL;
     size_t limit = (size_t)(8 + expect_w * expect_h * 2);
+    if (req->content_len != (int)limit) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "image");
+    char *body = NULL;
     esp_err_t err = read_body(req, &body, limit);
-    if (err != ESP_OK) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "image");
+    if (err != ESP_OK || !body) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "image");
     uint16_t w = (uint8_t)body[4] | ((uint16_t)(uint8_t)body[5] << 8);
     uint16_t h = (uint8_t)body[6] | ((uint16_t)(uint8_t)body[7] << 8);
-    int ok = req->content_len == (int)limit && memcmp(body, "PPIM", 4) == 0 && w == expect_w && h == expect_h;
+    int ok = memcmp(body, "PPIM", 4) == 0 && w == expect_w && h == expect_h;
     if (ok) {
         FILE *file = fopen(path, "wb");
         if (file) {
@@ -223,7 +238,7 @@ static esp_err_t wifi_prepare(void)
     return ESP_OK;
 }
 
-esp_err_t net_portal_start(void)
+static esp_err_t portal_start_unlocked(void)
 {
     if (s_up) return ESP_OK;
     wifi_stop();
@@ -264,9 +279,60 @@ esp_err_t net_portal_start(void)
     return ESP_OK;
 }
 
-void net_portal_stop(void)
+static void portal_stop_unlocked(void)
 {
     wifi_stop();
+}
+
+esp_err_t net_portal_start(void)
+{
+    radio_lock();
+    esp_err_t err = portal_start_unlocked();
+    radio_unlock();
+    return err;
+}
+
+void net_portal_stop(void)
+{
+    radio_lock();
+    portal_stop_unlocked();
+    radio_unlock();
+}
+
+esp_err_t net_scan_report(char *out, size_t cap)
+{
+    if (!out || cap < 8) return ESP_ERR_INVALID_ARG;
+    radio_lock();
+    portal_stop_unlocked();
+    esp_err_t err = wifi_prepare();
+    esp_netif_t *sta = NULL;
+    out[0] = '\0';
+    if (err == ESP_OK) {
+        sta = esp_netif_create_default_wifi_sta();
+        err = esp_wifi_set_mode(WIFI_MODE_STA);
+        if (err == ESP_OK) err = esp_wifi_start();
+        if (err == ESP_OK) err = esp_wifi_scan_start(NULL, true);
+    }
+    if (err == ESP_OK) {
+        uint16_t count = 4;
+        wifi_ap_record_t records[4] = {0};
+        err = esp_wifi_scan_get_ap_records(&count, records);
+        size_t used = 0;
+        if (err == ESP_OK) {
+            for (uint16_t i = 0; i < count && used + 24 < cap; i++) {
+                int written = snprintf(out + used, cap - used, "%d %.16s\n", records[i].rssi,
+                                       (const char *)records[i].ssid);
+                if (written < 0) break;
+                used += (size_t)written;
+            }
+            if (count == 0) snprintf(out, cap, "0");
+        }
+    }
+    if (err != ESP_OK && out[0] == '\0') snprintf(out, cap, "fail");
+    if (sta) esp_netif_destroy_default_wifi(sta);
+    portal_stop_unlocked();
+    radio_unlock();
+    return err;
 }
 
 static bool sta_wait(void)
@@ -300,7 +366,7 @@ static esp_err_t sta_start(const passport_cfg_t *cfg)
     return ESP_OK;
 }
 
-esp_err_t net_sync_clock(const passport_cfg_t *cfg)
+static esp_err_t sync_unlocked(const passport_cfg_t *cfg)
 {
     esp_err_t err = sta_start(cfg);
     if (err != ESP_OK) return err;
@@ -324,7 +390,15 @@ esp_err_t net_sync_clock(const passport_cfg_t *cfg)
     return ok ? ESP_OK : ESP_ERR_TIMEOUT;
 }
 
-esp_err_t net_fetch_ics(const passport_cfg_t *cfg)
+esp_err_t net_sync_clock(const passport_cfg_t *cfg)
+{
+    radio_lock();
+    esp_err_t err = sync_unlocked(cfg);
+    radio_unlock();
+    return err;
+}
+
+static esp_err_t fetch_unlocked(const passport_cfg_t *cfg)
 {
     if (cfg->ics_url[0] == '\0') return ESP_ERR_INVALID_STATE;
     esp_err_t err = sta_start(cfg);
@@ -351,5 +425,13 @@ esp_err_t net_fetch_ics(const passport_cfg_t *cfg)
         esp_http_client_cleanup(client);
     }
     wifi_stop();
+    return err;
+}
+
+esp_err_t net_fetch_ics(const passport_cfg_t *cfg)
+{
+    radio_lock();
+    esp_err_t err = fetch_unlocked(cfg);
+    radio_unlock();
     return err;
 }

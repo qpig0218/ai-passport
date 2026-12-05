@@ -1,5 +1,6 @@
 #include "carrier.h"
 #include "ics_parse.h"
+#include "idle_gate.h"
 #include "lunar.h"
 #include "menu_model.h"
 #include "passport_cfg.h"
@@ -172,6 +173,21 @@ static void test_rest(void)
     assert(events[0].hour == 9 && events[0].day == 5);
     assert(cal_next_index(events, n, 2024, 12, 5, 10, 0) == 1);
     assert(cal_next_index(events, n, 2024, 12, 5, 8, 0) == 0);
+
+    idle_gate_t gate;
+    idle_gate_arm(&gate, 30, 120);
+    assert(gate.phase == 1 && gate.rearm_sec == 30 && !gate.idle_due && !gate.sleep_due);
+    idle_gate_on_fire(&gate, 30, 120);
+    assert(gate.idle_due && !gate.sleep_due && gate.phase == 2 && gate.rearm_sec == 90);
+    idle_gate_on_fire(&gate, 30, 120);
+    assert(gate.sleep_due && gate.phase == 0 && gate.rearm_sec == 0);
+    idle_gate_arm(&gate, 0, 90);
+    assert(gate.phase == 2 && gate.rearm_sec == 90);
+    idle_gate_on_fire(&gate, 0, 90);
+    assert(gate.sleep_due && gate.rearm_sec == 0);
+    idle_gate_arm(&gate, 10, 10);
+    idle_gate_on_fire(&gate, 10, 10);
+    assert(gate.idle_due && gate.sleep_due && gate.rearm_sec == 0);
 }
 
 int main(void)
